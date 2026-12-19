@@ -19,6 +19,7 @@ import DeletedByDay from "../classify/DeletedByDay";
 import { ProductRow, SearchNote, ShowAgain, showsProductRow } from "../classify/SearchExtras";
 import SidePanel, { PanelSection } from "../SidePanel";
 import CenterPanel from "../classify/CenterPanel";
+import SplitPanel from "../classify/SplitPanel";
 import StartGoldensPanel from "../classify/StartGoldensPanel";
 import SuggestPanel from "../classify/SuggestPanel";
 import { useJob } from "../useJob";
@@ -57,6 +58,15 @@ export interface ClassifyFocus {
   onBack: () => void;
 }
 
+const SPLIT_INFO = (
+  <>
+    The downstream system trains on a <strong>random 90%</strong> of the exported pictures (here: the goldens) and verifies on the other 10%. With a few NG
+    pictures the 10% holds only two or three of them, so one split says little. <strong>Run</strong> repeats the cut many times: each run hides a
+    random 10% of the goldens and checks them against the other 90% in the ResNet embedding. <strong>Worst</strong> is the 5th percentile of the runs,
+    <strong> Gap</strong> = typical minus worst: a big gap means the set needs more pictures. The extras are the labeled pictures that fill the biggest
+    gap of their class; Make golden adds one, then Run again. This is a proxy (the downstream system trains a different model), not proof.
+  </>
+);
 const START_INFO = (
   <>
     Picks for the <strong>first goldens</strong> of a class, from the pictures' look alone (Box rectangle, ResNet): no golden and no score is needed,
@@ -463,13 +473,33 @@ export default function ClassifyView({ camera, product, focus }: { camera: strin
       </PanelSection>
     ) : null;
 
+  // The split simulation sits under the confusion matrix: both ask how well the goldens teach the other pictures.
+  const splitPanel =
+    st?.step === 2 ? (
+      <PanelSection title="Split simulation" info={SPLIT_INFO} testId="split-region">
+        <SplitPanel
+          key={`${camera}/${feature}`}
+          camera={camera}
+          feature={feature}
+          classes={classes}
+          revision={revision}
+          onError={setError}
+          onPromoted={(frame, cls, c) => {
+            setNotice(`Promoted ${frame} → ⭐ ${cls}`);
+            setSt((s) => (s ? { ...s, counts: c } : s));
+            bump();
+          }}
+        />
+      </PanelSection>
+    ) : null;
+
   return (
     <section>
       <h2>
         Classify — {camera}
         {focus ? ` › ${focusName}` : product ? ` › ${product}` : ""}
       </h2>
-      <SidePanel panel={<>{matrixPanel}{startPanel}{gridPanel}</>} wide>
+      <SidePanel panel={<>{matrixPanel}{splitPanel}{startPanel}{gridPanel}</>} wide>
       {focus && (
         // Locked to one ROI: the way back and the three views are all navigation, so they share one line.
         <div style={navRow}>

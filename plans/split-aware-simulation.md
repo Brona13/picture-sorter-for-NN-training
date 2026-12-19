@@ -1,12 +1,12 @@
 ---
 name: split-aware-simulation
-description: Plan for a per-camera shuffle simulation of the downstream 90/10 split, in the step-2 Classifier options pane, plus a mathematically chosen top-up of about 10 percent extra pictures. Stages 1 to 3 (backend functions, job and API) built in v1.174.1, v1.174.2 and v1.175.0.
-status: agreed 2026-12-19; stages 1 to 3 built (v1.174.1, v1.174.2, v1.175.0), stages 4 and 5 not built
+description: Plan for a per-camera shuffle simulation of the downstream 90/10 split, in the step-2 Classifier options pane, plus a mathematically chosen top-up of about 10 percent extra pictures. Stages 1 to 4 (backend functions, job and API, the options-panel region) built in v1.174.1 to v1.176.0.
+status: agreed 2026-12-19; stages 1 to 4 built (v1.174.1, v1.174.2, v1.175.0, v1.176.0), stage 5 is docs and what the user finds on a real camera
 document_type: plan
 last_updated: 2026-12-19
 ---
 
-# Split-aware simulation: plan (agreed with the user by voice 2026-12-19; stages 1 to 3 built)
+# Split-aware simulation: plan (agreed with the user by voice 2026-12-19; stages 1 to 4 built)
 
 Tags: [Certain] seen in notes or code docs, [Likely] strong inference, [Guessing] gap-filling. Source of the idea: `discussions/session-handover-2026-11-24-split-aware-dataset-strategy.md`.
 
@@ -50,7 +50,7 @@ Technique name: repeated random subsampling / Monte Carlo cross-validation [Cert
 1. **Backend function** (built, v1.174.1) `split_simulation.py`: takes pictures, labels, embedding, N, extras count, seed, goldens switch. Pure function over "a set of pictures in an ROI plus an embedding" so other flows can reuse it (north-star guidance). Unit tests on synthetic embeddings with known separation (`tests/test_split_simulation.py`). Not run on real pictures yet.
 2. **Extras ranking** (built, v1.174.2) `split_extras.py`: per class, greedy farthest-point ranking of the unexported labelled pictures against the class's exported ones, a `suspect` flag (nearest labelled picture is of another class), proportional sharing of about 11% extras. Does not reuse `suggest_goldens.py` (other question), only the name-hash tie-break. Tests: `tests/test_split_extras.py`.
 3. **Background job + API** (built, v1.175.0) `split_job.py`, `api/split_api.py`: `GET` state (can it run, goldens per class, stored result with `stale`, history), `POST` job (`runs`, `seed`, `use_pool`), `DELETE`. Step-2 Classifier only. The exported set is the Classifier's goldens (the step-2 Export sends goldens only), so accepting an extra = *Promote*; the `goldens_fixed` switch is not offered there. Result and history of rounds are stored in the camera's settings (`split.sim.<feature>`). Tests: `tests/test_split_job.py`.
-4. **UI region** in the step-2 Classifier options pane: N input, extras input, Run, progress, table, spread chart, approve-extras list.
+4. **UI region** (built, v1.176.0) `classify/SplitPanel.tsx` in the options panel of a step-2 Classifier, under the confusion matrix: Runs, the pool switch, Run / Forget, progress, the table (worst, typical, best, gap), the spread chart, the rounds with the gap trend, the extras with *Make golden*, the goldens missed most. Greyed out with a note when stale. Tests: `SplitPanel.test.tsx` and one in `ClassifyView.test.tsx`. Not clicked through yet.
 5. **Docs and delivery:** `docs/current-project.md`, `docs/changelog.md`, bump `appinfo.py`, patch plus `frontend-dist-vX.Y.Z.zip` (work laptop has no npm). State plainly what was not clicked through.
 
 ## Limits

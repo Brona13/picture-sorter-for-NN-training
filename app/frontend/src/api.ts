@@ -1281,6 +1281,84 @@ export interface StartGoldensResponse {
   n_max: number;
 }
 
+/** The split simulation of a step-2 Classifier (`/classify/split`): how stable the exported set (the goldens) is when the downstream
+ * system keeps a random 90% to train on. Numbers are accuracies in percent over the runs; `null` = nothing to measure. */
+export interface SplitSpread {
+  runs: number;
+  worst: number | null;
+  typical: number | null;
+  best: number | null;
+  gap: number | null;
+}
+export interface SplitClassStats {
+  exported: number;
+  /** Fewer exported pictures than the minimum: no numbers, "add pictures first". */
+  too_small: boolean;
+  /** The golden pictures the run hid. */
+  hidden: SplitSpread;
+  /** The labelled, not golden pictures (a steadier test; empty when switched off). */
+  pool: SplitSpread;
+}
+export interface SplitPictureStats {
+  hidden: number;
+  missed: number;
+  nearest: number;
+  trained: number;
+}
+export interface SplitExtra {
+  frame: string;
+  rank: number;
+  gap: number;
+  /** Its nearest labelled picture is of another class: a border picture or a wrong label. */
+  suspect: boolean;
+  class?: string;
+}
+export interface SplitRound {
+  at: string;
+  signature: string;
+  exported: number;
+  runs: number;
+  seed: number;
+  use_pool: boolean;
+  classes: Record<string, { exported: number; too_small: boolean; worst: number | null; typical: number | null; gap: number | null; pool_typical: number | null; pool_gap: number | null }>;
+}
+export interface SplitResult {
+  available: true;
+  signature: string;
+  at: string;
+  backbone: string;
+  use_pool: boolean;
+  simulation: {
+    runs: number;
+    seed: number;
+    hidden_per_run: number;
+    exported: number;
+    dropped: number;
+    pool: number;
+    classes: Record<string, SplitClassStats>;
+    pictures: Record<string, SplitPictureStats>;
+  };
+  extras: { count: number; offered: SplitExtra[]; ranked: Record<string, SplitExtra[]> };
+  history?: SplitRound[];
+}
+export interface SplitUnavailable {
+  available: false;
+  reason: string;
+  message: string;
+}
+export interface SplitState {
+  backbone: string | null;
+  ready: boolean;
+  exported: number;
+  goldens: Record<string, number>;
+  pool: number;
+  defaults: { runs: number; runs_min: number; runs_max: number; seed: number; min_per_class: number; extras_share: number };
+  result: SplitResult | null;
+  /** Goldens, labels, mutes or the embedding changed since the stored result; `null` = no result. */
+  stale: boolean | null;
+  history: SplitRound[];
+}
+
 /** The centers of the pictures in view (`GET /classify/center`): density peaks in the embedding, the main crowd's first. */
 export interface CenterResponse {
   available: boolean;
@@ -2128,6 +2206,12 @@ export const api = {
     request<StartGoldensResponse>(
       `/cameras/${encodeURIComponent(camera)}/classify/start-goldens?feature=${encodeURIComponent(feature)}&cls=${encodeURIComponent(cls)}&method=${method}&n=${n}`,
     ),
+  splitState: (camera: string, feature: string) =>
+    request<SplitState>(`/cameras/${encodeURIComponent(camera)}/classify/split?feature=${encodeURIComponent(feature)}`),
+  splitRun: (camera: string, feature: string, runs: number, usePool: boolean) =>
+    request<Job<SplitResult | SplitUnavailable>>(`/cameras/${encodeURIComponent(camera)}/classify/split`, post({ feature, runs, use_pool: usePool })),
+  splitClear: (camera: string, feature: string) =>
+    request<{ cleared: boolean }>(`/cameras/${encodeURIComponent(camera)}/classify/split?feature=${encodeURIComponent(feature)}`, { method: "DELETE" }),
   promote: (camera: string, feature: string, frame: string, cls: string) =>
     request<CardUpdate>(`/cameras/${encodeURIComponent(camera)}/classify/promote`, post({ feature, frame, cls })),
   insights: (camera: string, feature: string) =>

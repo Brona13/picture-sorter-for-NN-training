@@ -67,6 +67,7 @@ let grid: any;
 let goldenGate: Promise<void> | null = null; // holds the golden answer back, to see the screen before it
 let goldenRefused = false;
 let insights: any = null;
+let splitBody: any = null;
 const FN = "R50 \u00b7 False negative (labeled OK, model says NG)";
 const matrixBody = () => ({
   feature: "seal", classes: ["OK", "NG"], methods: ["resnet50"], goldens_in: ["OK", "NG"], evaluable: 6, reason: null, has_results: true,
@@ -93,6 +94,7 @@ function install() {
       if (url.includes("/versions/features")) return ok([{ feature: "seal", label: "seal" }]);
       if (url.includes("/classify/state")) return ok(state);
       if (url.includes("/classify/grid-settings")) return ok({ per_page: 32, cols: 4 });
+      if (url.includes("/classify/split")) return ok(splitBody);
       if (url.includes("/classify/grid")) return ok(grid(url));
       if (url.endsWith("/classify/refresh")) return ok({ id: "job1", status: "queued", progress: {} }, 202);
       if (url === "/api/jobs/job1")
@@ -171,6 +173,11 @@ function install() {
 
 beforeEach(() => {
   insights = matrixBody();
+  splitBody = {
+    backbone: "resnet50", ready: true, exported: 4, goldens: { OK: 2, NG: 2 }, pool: 6,
+    defaults: { runs: 50, runs_min: 5, runs_max: 500, seed: 0, min_per_class: 5, extras_share: 0.111 },
+    result: null, stale: null, history: [],
+  };
   calls = [];
   state = baseState();
   grid = () => gridBody([card("a.png"), card("b.png", { label: "OK", golden: "OK", bars: null })]);
@@ -1388,6 +1395,24 @@ test("the matrix is read again after Refresh scores", async () => {
   const before = calls.filter((c) => c.url.includes("/insights?")).length;
   await userEvent.click(screen.getByRole("button", { name: /Refresh scores/ }));
   await waitFor(() => expect(calls.filter((c) => c.url.includes("/insights?")).length).toBeGreaterThan(before));
+});
+
+test("a step-2 Classifier has the split simulation under the matrix in the options panel, asked for by its own Classifier; step 1 has none", async () => {
+  state = baseState({ step: 2, views: [...baseState().views, FN] });
+  const first = render(<ClassifyView camera="camA" />);
+  await cardEl("a.png");
+  const region = await screen.findByTestId("split-region");
+  expect(regions().getByTestId("split-region")).toBeInTheDocument();
+  expect(screen.getByTestId("matrix-region").compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(region.compareDocumentPosition(screen.getByTestId("grid-controls")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await within(region).findByRole("button", { name: "Run" });
+  expect(calls.some((c) => c.method === "GET" && c.url.includes("/classify/split?feature=seal"))).toBe(true);
+  first.unmount();
+
+  state = baseState({ step: 1 });
+  render(<ClassifyView camera="camA" />);
+  await cardEl("a.png");
+  expect(screen.queryByTestId("split-region")).toBeNull();
 });
 
 test("no matrix in step 1; in step 2 a hint says what is missing instead of an empty matrix", async () => {
