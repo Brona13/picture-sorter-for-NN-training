@@ -222,9 +222,9 @@ set at once.
 ### Pipeline stages
 
 - Each ROI's progress through the pipeline, derived from stored state only (no new state): dedup (optional; listed right after Ingest since v1.28.0, but it still embeds an ROI crop, so it needs an ROI), ROI, filter & detector (optional), labels, goldens, scores, edge angle (optional), augmentation (optional), version, export. Statuses: done, partial, stale (scores older than the goldens), todo; `next` is the first required stage not done
-- Overview ROI cards show a labeled-frames progress bar and the stage chips; a chip opens the page that does the stage on that ROI and product (`App.openStage`). A step bar (`StepBar.tsx`) shows the same strip above the pages that work on one ROI and reloads on page, ROI or camera change
+- The Overview no longer shows ROI cards or stage chips (v1.177.0); a step bar (`StepBar.tsx`) shows the same strip above the pages that work on one ROI and reloads on page, ROI or camera change
 - The ROI being worked on is shared between the pages through `SharedFeature.tsx` (a context with a harmless default, so a page still works on its own); the pages with an ROI selector pick the shared ROI when they offer it and publish their choice
-- `pipeline.py`, `GET /api/overview` (`pipeline` per ROI), `GET /api/cameras/{camera}/pipeline?feature=`, `PipelineChips.tsx`, `StepBar.tsx`. Overview: about 4.5 ms per ROI (80 ROIs: about 0.36 s)
+- `pipeline.py`, `GET /api/cameras/{camera}/pipeline?feature=`, `PipelineChips.tsx`, `StepBar.tsx`. The Overview is a light list (v1.177.0): per camera its first picture, tags, products and four counts (pictures, labels, goldens, versions), with no verdicts, chain or per-ROI data; the verdict bar is on the Verdict page
 
 ### Augmentation ranges
 
@@ -283,7 +283,7 @@ The Dedup page is the trial ground for a new page layout; the plan is to copy it
 - Labels record where they were set (`labels.via`: Classify, Classify bulk, Classify auto-assign, Dedup, Find similar, ...; older labels show "page unknown")
 - Endpoints: `GET /api/cameras/{camera}/verdicts/summary`, `GET /api/cameras/{camera}/verdicts?status=&page=&per_page=`, `PUT /api/cameras/{camera}/verdicts/decision`; `/api/overview` carries the summary per camera
 - **Verdict cards draw the Classifiers' rectangles; a decided card stays (v1.121.0).** Each card lists `boxes`: the rectangle every Classifier that labelled the picture uses on it (`verdicts.boxes_for`, fractions of the whole picture; an anchored one is where the detector found its box), drawn over the thumbnail in the class colour (OK green, NG red) with the Classifier name as a tag. No rectangle for a Classifier that did not label the picture, found no box, has none drawn yet, covers the whole picture, or reads a Picture edits box (its rectangle is in edited-picture terms, not mapped yet). Deciding no longer reloads the list: the card is replaced in place by the answer of `PUT /verdicts/decision`, and when it no longer matches the filter it is dimmed and stays until **Refresh** (new button) or another filter / page, which also drops it; this keeps sweep-painting (1 / 2 / 0 / X) stable. Tests: `tests/test_verdicts.py` (`VerdictBoxTests`), `views/VerdictView.test.tsx`.
-- Overview shows the bar (OK, NG, contradictions, stale, open, duplicates = open and muted by Dedup) and the deleted count
+- The Verdict page shows the bar (OK, NG, contradictions, stale, open, duplicates = open and muted by Dedup) and the deleted count
 - Export and project versions from verdicts: see Versions below (v1.27.0). The old golden-only export of ROI versions was removed; the pipeline stage "Export" now means the latest project version was exported
 - The Verdict page shows its cards like Classify (v1.29.2): the shared pager (first/prev/next/last, per page, columns) and a column grid instead of a picture-size slider, plus hover keys (1 = OK, 2 = NG, 0 = clear my decision). Verdict has no ROI, so per-page and columns are stored camera-wide (`verdict.grid.perpage` / `verdict.grid.cols`, `PUT /verdicts/grid-settings`, returned as `settings` by the listing) rather than in Classify's per-ROI setting
 

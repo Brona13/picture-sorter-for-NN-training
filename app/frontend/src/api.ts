@@ -361,12 +361,10 @@ export interface OverviewCamera {
   /** Reference frame (or the first frame); null when the camera has no frames. */
   picture_frame: string | null;
   tags?: string[];
-  verdicts?: VerdictSummary;
   products: string[];
   classify_feature: string | null;
-  /** Crop / detector / Calculate / Evaluation boxes; null when the camera has none. */
-  flow?: OverviewFlow | null;
-  rois: RoiInfo[];
+  /** Plain counts: labelled pictures and goldens are summed over the camera's ROIs; versions are the ones not deleted. */
+  kpis: { pictures: number; labeled: number; goldens: number; versions: number; rois: number };
 }
 
 export interface RoisResponse {
@@ -1811,10 +1809,7 @@ export const api = {
   pipeline: (camera: string, feature: string) =>
     request<PipelineInfo>(`/cameras/${encodeURIComponent(camera)}/pipeline?feature=${encodeURIComponent(feature)}`),
   overview: () =>
-    request<{ cameras: OverviewCamera[] }>("/overview").then((o) => {
-      for (const c of o.cameras) recordPictureKeys(c.camera, c.rois ?? []);
-      return o;
-    }),
+    request<{ cameras: OverviewCamera[] }>("/overview"),
   products: (camera: string) =>
     request<string[]>(`/cameras/${encodeURIComponent(camera)}/products`),
   status: (camera: string) =>

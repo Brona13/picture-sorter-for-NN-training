@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { setLogCamera } from "./clientLog";
 import { lastSession } from "./lastSession";
-import { api, ApiError, DATA_CHANGED, DeviceInfo, MethodInfo, PipelineStage, PRODUCTS_RENAMED, RoiInfo } from "./api";
+import { api, ApiError, DATA_CHANGED, DeviceInfo, MethodInfo, PRODUCTS_RENAMED } from "./api";
 import HardwareBadge from "./HardwareBadge";
 import ProductSelect from "./ProductSelect";
 import { RankContext } from "./RankContext";
@@ -228,18 +228,6 @@ export default function App() {
       .catch((e: unknown) => setError(describe(e)));
   }, [camera]);
 
-  // From the Overview: work on this ROI (and its product) on the page that does the clicked stage.
-  const openStage = (cam: string, roi: RoiInfo, stage: PipelineStage) => {
-    const owner = roi.owner_product ?? "";
-    lastSession.setProduct(cam, owner);
-    lastSession.setFeature(cam, roi.feature);
-    if (cam === camera) setProduct(owner);
-    else pendingProduct.current = owner;
-    setCamera(cam);
-    setSelected({ camera: cam, feature: roi.feature });
-    navigate(`/${stage.view}`);
-  };
-
   // From the Chain canvas: work on this ROI on the ROI editor or Classify page. The page lists the ROIs of the chosen
   // product scope only, so the scope is set to the ROI's own (the camera level for the product-sorting ROI).
   const openRoi = (feature: string, view: "roi" | "classify") => {
@@ -339,11 +327,6 @@ export default function App() {
               <OverviewView
                 camera={camera}
                 onSelectCamera={setCamera}
-                onOpenStage={openStage}
-                onOpenFlow={(cam, id) => {
-                  setCamera(cam);
-                  navigate(`/flow?focus=${encodeURIComponent(id)}`);
-                }}
                 onCameraDeleted={(name) => {
                   if (name === camera) setCamera("");
                   loadCameras();

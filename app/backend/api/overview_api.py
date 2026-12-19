@@ -3,20 +3,33 @@ from __future__ import annotations
 
 import datamodel
 import db
-import chain
 import pipeline
 import tags as camera_tags
 import tools_used
-import verdicts
 from api.cameras import require_camera, require_feature
-from api.roi_api import _describe
 from fastapi import APIRouter
 
 router = APIRouter()
 
 
+def _kpis(camera: str, pictures: int, rois: int) -> dict:
+    """Four plain numbers per camera, from three grouped queries: labelled pictures and goldens summed over the
+    camera's ROIs (a picture labelled in two ROIs counts twice), and the versions that were not deleted."""
+    con = db.connect()
+    try:
+        removed = "frame NOT IN (SELECT filename FROM frames WHERE camera=? AND removed IS NOT NULL)"
+        labeled = con.execute(f"SELECT COUNT(*) FROM labels WHERE camera=? AND {removed}", (camera, camera)).fetchone()[0]
+        goldens = con.execute(f"SELECT COUNT(*) FROM goldens WHERE camera=? AND {removed}", (camera, camera)).fetchone()[0]
+        versions_n = con.execute("SELECT COUNT(*) FROM versions WHERE camera=? AND deleted IS NULL", (camera,)).fetchone()[0]
+    finally:
+        con.close()
+    return {"pictures": pictures, "labeled": labeled, "goldens": goldens, "versions": versions_n, "rois": rois}
+
+
 @router.get("/overview")
 def overview() -> dict:
+    """One light row per camera (the Overview page): its first picture, tags, products and a few counts. No picture is
+    opened and no score or verdict is computed here, so the page opens fast however many cameras there are."""
     cameras = []
     with db.shared_connection(), datamodel.render_snapshot():
         for camera in datamodel.list_cameras():
@@ -24,18 +37,15 @@ def overview() -> dict:
             ref = db.get_setting(camera, "reference_frame")
             if ref not in frames:
                 ref = frames[0] if frames else None
-            rois = datamodel.load_rois(camera)
             cameras.append(
                 {
                     "camera": camera,
                     "frame_count": len(frames),
                     "picture_frame": ref,
                     "tags": camera_tags.get(camera),
-                    "verdicts": verdicts.summary(camera),
                     "products": datamodel.products(camera),
                     "classify_feature": datamodel.classify_feature(camera),
-                    "flow": chain.overview_flow(camera, ref),
-                    "rois": [{**_describe(camera, r, len(frames)), "pipeline": pipeline.stages(camera, r.name)} for r in rois],
+                    "kpis": _kpis(camera, len(frames), len(datamodel.load_rois(camera))),
                 }
             )
     return {"cameras": cameras}

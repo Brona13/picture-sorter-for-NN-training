@@ -128,9 +128,9 @@ class VerdictTests(ApiTestCase):
         self.assertEqual((again["per_page"], again["settings"]["cols"]), (12, 6))
         self.assertEqual(self.client.put(f"{base}/grid-settings", json={"per_page": 7, "cols": 6}).status_code, 422)
 
-    def test_overview_carries_the_summary(self) -> None:
+    def test_the_summary_endpoint_carries_the_counts(self) -> None:
         self.label("roi1", self.frames[0], "NG")
-        v = self.client.get("/api/overview").json()["cameras"][0]["verdicts"]
+        v = self.summary()
         self.assertEqual((v["ng"], v["open"], v["deleted"]), (1, 5, 0))
 
 

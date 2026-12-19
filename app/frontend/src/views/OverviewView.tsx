@@ -1,17 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { api, OverviewCamera, PipelineStage, RoiInfo } from "../api";
-import { describeFlow } from "../chain/chainModel";
-import { drawn } from "../pixelCentre";
+import { api, OverviewCamera } from "../api";
 import CameraDelete from "../CameraDelete";
-import { thumbUrl } from "../classify/Card";
-import PictureSizeSlider, { usePictureSize } from "../PictureSize";
-import PipelineChips, { LabelProgress } from "../PipelineChips";
 import TagEditor from "../TagEditor";
-import VerdictBar from "../VerdictBar";
-import { versionLabel } from "../versionLabel";
-
-const SIZE_MIN = 150;
-const SIZE_MAX = 800;
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -25,145 +15,49 @@ const chip = {
   marginRight: 4,
 } as const;
 
-function scopeOf(r: RoiInfo): string {
-  if (r.role === "classify") return "defines products";
-  if (r.owner_product) return r.owner_product;
-  if (r.shared_products?.length) return `shared: ${r.shared_products.join(", ")}`;
-  return "all products";
-}
-
-type Focus = { camera: string; feature: string } | null;
-
-function CameraPicture({
-  cam,
-  active,
-  size,
-  onSelect,
-}: {
-  cam: OverviewCamera;
-  active: string | null;
-  size: number;
-  onSelect: () => void;
-}) {
+/** The camera's first (reference) picture as a small whole-frame thumbnail; the address names the frame, so a new
+ *  reference frame is a new address. */
+function CameraPicture({ cam, onSelect }: { cam: OverviewCamera; onSelect: () => void }) {
   if (!cam.picture_frame) return <p style={{ color: "var(--muted)" }}>No frames yet.</p>;
   return (
-    <div
+    <img
+      src={`/api/cameras/${encodeURIComponent(cam.camera)}/frames/${encodeURIComponent(cam.picture_frame)}/thumb`}
+      alt={`${cam.camera} reference frame`}
+      loading="lazy"
       onClick={onSelect}
-      style={{ position: "relative", lineHeight: 0, cursor: "pointer", border: "1px solid var(--border)", width: "fit-content", maxWidth: size }}
-    >
-      <img
-        src={`/api/cameras/${encodeURIComponent(cam.camera)}/frames/${encodeURIComponent(cam.picture_frame)}/image`}
-        alt={`${cam.camera} reference frame`}
-        loading="lazy"
-        style={{ maxWidth: "100%", display: "block" }}
-      />
-      {cam.rois.map((r) => (
-        <span
-          key={r.feature}
-          data-testid={`box-${cam.camera}-${r.feature}`}
-          style={{
-            position: "absolute",
-            left: `${r.x * 100}%`,
-            top: `${r.y * 100}%`,
-            width: `${r.w * 100}%`,
-            height: `${r.h * 100}%`,
-            boxSizing: "border-box",
-            border: `${active === r.feature ? 3 : 1.5}px solid ${active === r.feature ? "#ff3b30" : "var(--accent)"}`,
-            pointerEvents: "none",
-          }}
-        />
-      ))}
-      {cam.flow?.size && cam.flow.boxes.length > 0 && (
-        <svg
-          data-testid={`found-${cam.camera}`}
-          viewBox={`0 0 ${cam.flow.size.w} ${cam.flow.size.h}`}
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
-        >
-          {cam.flow.boxes.map((b, i) => {
-            const c = drawn(b);
-            const color = FOUND_COLORS[i % FOUND_COLORS.length];
-            const halo = { vectorEffect: "non-scaling-stroke" as const };
-            return (
-              <g key={`${b.detector}/${b.target}`} transform={`translate(${c.x} ${c.y}) rotate(${-b.angle})`}>
-                <rect x={-b.w / 2} y={-b.h / 2} width={b.w} height={b.h} fill="none" stroke="rgba(0,0,0,.75)" strokeWidth={3.5} {...halo} />
-                <rect x={-b.w / 2} y={-b.h / 2} width={b.w} height={b.h} fill="none" stroke={color} strokeWidth={1.8} {...halo}>
-                  <title>{`${b.target} (${b.detector})`}</title>
-                </rect>
-              </g>
-            );
-          })}
-        </svg>
-      )}
-    </div>
+      style={{ width: 200, maxWidth: "100%", display: "block", border: "1px solid var(--border)", cursor: "pointer" }}
+    />
   );
 }
 
-const FOUND_COLORS = ["#ff9f1c", "#2ec4ff", "#7bd389", "#e07bff", "#ffe066"];
-
-const KIND_NAME = { crop: "Picture edits", detector: "Detector", calc: "Calculate", evaluation: "Evaluation" } as const;
-
-/** The camera's measurement chain (Picture edits, detectors, Calculate, Evaluation) as small cards, in the order of the chain. */
-function FlowCards({ cam, onOpen }: { cam: OverviewCamera; onOpen?: (camera: string, nodeId: string) => void }) {
-  const nodes = cam.flow?.nodes ?? [];
-  if (nodes.length === 0) return null;
+/** A number and what it counts. */
+function Kpi({ value, label }: { value: number; label: string }) {
   return (
-    <div data-testid={`flow-${cam.camera}`} style={{ gridColumn: "1 / -1" }}>
-      <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 4 }}>Measurement chain</div>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "stretch", gap: 6 }}>
-        {nodes.map((n, i) => (
-          <div key={n.id} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            {i > 0 && <span aria-hidden style={{ color: "var(--muted)" }}>→</span>}
-            <button
-              aria-label={`${KIND_NAME[n.kind]} ${n.label} of ${cam.camera}`}
-              disabled={!onOpen}
-              onClick={() => onOpen?.(cam.camera, n.id)}
-              style={{
-                textAlign: "left",
-                padding: 6,
-                color: "var(--fg)",
-                background: "var(--bg)",
-                border: "1px solid var(--border)",
-                borderRadius: "var(--radius)",
-                cursor: onOpen ? "pointer" : "default",
-              }}
-            >
-              <span style={chip}>{KIND_NAME[n.kind]}</span>
-              <strong>{n.label}</strong>
-              <div style={{ fontSize: 12, color: "var(--muted)" }}>{describeFlow(n.kind, n.summary)}</div>
-            </button>
-          </div>
-        ))}
-      </div>
+    <div style={{ minWidth: 70 }}>
+      <div style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.1 }}>{value}</div>
+      <div style={{ fontSize: 12, color: "var(--muted)" }}>{label}</div>
     </div>
   );
 }
 
 /**
- * Every camera with its reference frame and ROIs; clicking one makes it the active camera. Each ROI card also
- * shows where that ROI stands in the pipeline; clicking a stage opens the page that does it, on that ROI.
+ * Every camera as one light row: its first picture, tags, products and four numbers (pictures, labels, goldens,
+ * versions). Clicking a camera makes it the active one. The detail lives on the other pages.
  */
 export default function OverviewView({
   camera,
   onSelectCamera,
-  onOpenStage,
-  onOpenFlow,
   onCameraCreated,
   onCameraDeleted,
 }: {
   camera: string;
   onSelectCamera: (camera: string) => void;
-  onOpenStage?: (camera: string, roi: RoiInfo, stage: PipelineStage) => void;
-  /** Open the page of a measurement box (detector, Calculate, ...) of a camera. */
-  onOpenFlow?: (camera: string, nodeId: string) => void;
   /** Called after a camera was created from the wizard (select it and go and add pictures). */
   onCameraCreated?: (name: string) => void;
   onCameraDeleted?: (name: string) => void;
 }) {
   const [cams, setCams] = useState<OverviewCamera[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [focus, setFocus] = useState<Focus>(null);
-  const [hover, setHover] = useState<Focus>(null);
-  const [size, resize] = usePictureSize("overview.pictureSize", 400, SIZE_MIN, SIZE_MAX);
 
   const [allTags, setAllTags] = useState<string[]>([]);
   // Tag filter: a camera must have every included tag and none of the excluded ones.
@@ -241,13 +135,10 @@ export default function OverviewView({
   if (error) return <p role="alert">{error}</p>;
   if (!cams) return <p>Loading…</p>;
 
-  const activeFeature = (cam: string): string | null =>
-    (hover?.camera === cam ? hover.feature : null) ?? (focus?.camera === cam ? focus.feature : null);
-
   return (
     <section>
       <h2>Overview</h2>
-      <p>Every camera with its reference frame and ROIs. Click a camera or ROI to select it in the menu.</p>
+      <p>Every camera with its first picture and a few counts. Click a camera to select it in the menu.</p>
       {formError && <p role="alert">{formError}</p>}
       <p>
         <button aria-expanded={wizard} onClick={() => setWizard((w) => !w)}>
@@ -314,7 +205,6 @@ export default function OverviewView({
           <small style={{ opacity: 0.7 }}>click: require ✓ → exclude ✕ → off</small>
         </p>
       )}
-      <PictureSizeSlider value={size} onChange={resize} min={SIZE_MIN} max={SIZE_MAX} />
       {cams.length === 0 && <p>No cameras yet — use “New camera” above.</p>}
       {cams.length > 0 && shown.length === 0 && <p>No camera matches the tag filter.</p>}
       {shown.map((cam) => {
@@ -333,7 +223,6 @@ export default function OverviewView({
           >
             <header style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
               <h3 style={{ margin: 0 }}>{cam.camera}</h3>
-              <span style={chip}>{cam.frame_count} frames</span>
               {cam.products.length > 0 && <span style={chip}>products: {cam.products.join(", ")}</span>}
               <TagEditor tags={cam.tags ?? []} suggestions={allTags} onChange={(t) => void saveTags(cam.camera, t)} label={`Add tag to ${cam.camera}`} />
               <span style={{ flex: 1 }} />
@@ -353,67 +242,13 @@ export default function OverviewView({
                 }}
               />
             </header>
-            {cam.verdicts && cam.frame_count > 0 && <VerdictBar summary={cam.verdicts} />}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 16, marginTop: 10, alignItems: "flex-start" }}>
-              <CameraPicture
-                cam={cam}
-                active={activeFeature(cam.camera)}
-                size={size}
-                onSelect={() => onSelectCamera(cam.camera)}
-              />
-              <div
-                style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10, alignContent: "start", flex: "1 1 320px", minWidth: 0 }}
-              >
-                {cam.rois.length === 0 && !cam.flow && <p style={{ color: "var(--muted)" }}>No ROIs yet — use the ROI editor.</p>}
-                {cam.rois.map((r) => {
-                  const on = focus?.camera === cam.camera && focus.feature === r.feature;
-                  return (
-                    <div key={r.feature} style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-                    <button
-                      aria-label={`ROI ${r.feature} of ${cam.camera}`}
-                      aria-pressed={on}
-                      onClick={() => {
-                        setFocus({ camera: cam.camera, feature: r.feature });
-                        onSelectCamera(cam.camera);
-                      }}
-                      onMouseEnter={() => setHover({ camera: cam.camera, feature: r.feature })}
-                      onMouseLeave={() => setHover(null)}
-                      style={{
-                        textAlign: "left",
-                        padding: 6,
-                        color: "var(--fg)",
-                        background: on ? "var(--info-bg)" : "var(--bg)",
-                        border: `1px solid ${on ? "var(--accent)" : "var(--border)"}`,
-                        borderRadius: "var(--radius)",
-                        cursor: "pointer",
-                      }}
-                    >
-                      {cam.picture_frame && (
-                        <img
-                          src={thumbUrl(cam.camera, cam.picture_frame, r.feature)}
-                          alt=""
-                          loading="lazy"
-                          style={{ maxWidth: "100%", display: "block", marginBottom: 4 }}
-                        />
-                      )}
-                      <strong>{r.short_name}</strong>
-                      {r.role === "classify" && <span style={{ ...chip, marginLeft: 4 }}>classify</span>}
-                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{scopeOf(r)}</div>
-                      <div style={{ fontSize: 12 }}>
-                        {r.labeled} labeled · {r.goldens} golden
-                        {r.active_version !== null ? ` · ${versionLabel(r.active_version)}` : ""}
-                      </div>
-                    </button>
-                    {r.pipeline && (
-                      <div data-testid={`pipeline-${cam.camera}-${r.feature}`}>
-                        <LabelProgress pipeline={r.pipeline} />
-                        <PipelineChips pipeline={r.pipeline} size="small" onOpen={(stage) => onOpenStage?.(cam.camera, r, stage)} />
-                      </div>
-                    )}
-                    </div>
-                  );
-                })}
-                <FlowCards cam={cam} onOpen={onOpenFlow} />
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 20, marginTop: 10, alignItems: "center" }}>
+              <CameraPicture cam={cam} onSelect={() => onSelectCamera(cam.camera)} />
+              <div data-testid={`kpis-${cam.camera}`} style={{ display: "flex", flexWrap: "wrap", gap: 20 }}>
+                <Kpi value={cam.kpis.pictures} label="pictures" />
+                <Kpi value={cam.kpis.labeled} label="labels" />
+                <Kpi value={cam.kpis.goldens} label="goldens" />
+                <Kpi value={cam.kpis.versions} label="versions" />
               </div>
             </div>
           </section>

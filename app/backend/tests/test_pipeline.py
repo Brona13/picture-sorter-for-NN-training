@@ -136,16 +136,6 @@ class PipelineApiTests(ApiTestCase):
         write_frames(CAM, 3)
         datamodel.save_rois(CAM, [ROI(name=FEAT, x=0, y=0, w=1, h=1), ROI(name="cap", x=0, y=0, w=0.5, h=0.5)])
 
-    def test_the_overview_carries_the_pipeline_of_every_roi(self) -> None:
-        labels.set_label(CAM, FEAT, "frame_000.png", "OK")
-        cam = self.client.get("/api/overview").json()["cameras"][0]
-        by = {r["feature"]: r["pipeline"] for r in cam["rois"]}
-        self.assertEqual(set(by), {FEAT, "cap"})
-        self.assertEqual(by[FEAT]["labeled"], 1)
-        self.assertEqual(by[FEAT]["next"], "labeled")
-        self.assertEqual(by["cap"]["labeled"], 0)
-        self.assertEqual({s["id"]: s["status"] for s in by[FEAT]["stages"]}["labeled"], "partial")
-
     def test_the_step_bar_endpoint_and_its_errors(self) -> None:
         body = self.client.get(f"/api/cameras/{CAM}/pipeline", params={"feature": FEAT}).json()
         self.assertEqual((body["feature"], body["next"]), (FEAT, "labeled"))
