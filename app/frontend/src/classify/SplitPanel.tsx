@@ -226,11 +226,12 @@ export default function SplitPanel({ camera, feature, classes, revision, onPromo
 
       {result && sim && (
         <div data-testid="split-result" data-outdated={stale ? "true" : "false"}>
-          <div style={{ opacity: stale ? 0.45 : 1 }}>
-            <table style={{ borderCollapse: "separate", borderSpacing: 2, fontSize: 12, width: "100%" }} data-testid="split-table">
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
+          <div style={{ opacity: stale ? 0.45 : 1, flex: "1 1 340px", minWidth: 0, maxWidth: 520 }}>
+            <table data-testid="split-table">
               <thead>
                 <tr>
-                  <th style={{ textAlign: "left" }}>Class</th>
+                  <th>Class</th>
                   <th>Goldens</th>
                   <th title="The 5th percentile of the runs">Worst</th>
                   <th>Typical</th>
@@ -243,18 +244,18 @@ export default function SplitPanel({ camera, feature, classes, revision, onPromo
                   const v: SplitClassStats = sim.classes[c];
                   return (
                     <tr key={c} data-testid={`split-row-${c}`}>
-                      <th style={{ textAlign: "left", color: classColor(c, classes) }}>{c}</th>
-                      <td style={{ textAlign: "center" }}>{v.exported}</td>
+                      <th style={{ color: classColor(c, classes) }}>{c}</th>
+                      <td>{v.exported}</td>
                       {v.too_small ? (
                         <td colSpan={4} className="muted">
                           Fewer than {state.defaults.min_per_class} goldens — add pictures first.
                         </td>
                       ) : (
                         <>
-                          <td style={{ textAlign: "center" }}>{pct(v.hidden.worst)}</td>
-                          <td style={{ textAlign: "center" }}>{pct(v.hidden.typical)}</td>
-                          <td style={{ textAlign: "center" }}>{pct(v.hidden.best)}</td>
-                          <td style={{ textAlign: "center" }}>
+                          <td>{pct(v.hidden.worst)}</td>
+                          <td>{pct(v.hidden.typical)}</td>
+                          <td>{pct(v.hidden.best)}</td>
+                          <td>
                             <strong>{pct(v.hidden.gap)}</strong>
                           </td>
                         </>
@@ -275,10 +276,10 @@ export default function SplitPanel({ camera, feature, classes, revision, onPromo
             />
             <small className="muted">Bar = worst to best, dot = typical{hasPool ? "; thin bars (·) = the other labeled pictures, tested in every run" : ""}.</small>
             {hasPool && (
-              <table style={{ borderCollapse: "separate", borderSpacing: 2, fontSize: 12, width: "100%", marginTop: 6 }} data-testid="split-pool-table">
+              <table data-testid="split-pool-table">
                 <thead>
                   <tr>
-                    <th style={{ textAlign: "left" }}>Other pictures</th>
+                    <th>Other pictures</th>
                     <th>Worst</th>
                     <th>Typical</th>
                     <th>Best</th>
@@ -290,11 +291,11 @@ export default function SplitPanel({ camera, feature, classes, revision, onPromo
                     const v = sim.classes[c].pool;
                     return (
                       <tr key={c} data-testid={`split-pool-row-${c}`}>
-                        <th style={{ textAlign: "left", color: classColor(c, classes) }}>{c}</th>
-                        <td style={{ textAlign: "center" }}>{pct(v.worst)}</td>
-                        <td style={{ textAlign: "center" }}>{pct(v.typical)}</td>
-                        <td style={{ textAlign: "center" }}>{pct(v.best)}</td>
-                        <td style={{ textAlign: "center" }}>{pct(v.gap)}</td>
+                        <th style={{ color: classColor(c, classes) }}>{c}</th>
+                        <td>{pct(v.worst)}</td>
+                        <td>{pct(v.typical)}</td>
+                        <td>{pct(v.best)}</td>
+                        <td>{pct(v.gap)}</td>
                       </tr>
                     );
                   })}
@@ -304,9 +305,9 @@ export default function SplitPanel({ camera, feature, classes, revision, onPromo
           </div>
 
           {state.history.length > 0 && (
-            <div data-testid="split-history">
+            <div data-testid="split-history" style={{ flex: "1 1 280px", minWidth: 0, maxWidth: 420 }}>
               <h4 style={{ margin: "8px 0 2px" }}>Rounds</h4>
-              <table style={{ borderCollapse: "separate", borderSpacing: 2, fontSize: 12, width: "100%" }}>
+              <table aria-label="Rounds">
                 <thead>
                   <tr>
                     <th>#</th>
@@ -321,8 +322,8 @@ export default function SplitPanel({ camera, feature, classes, revision, onPromo
                 <tbody>
                   {state.history.slice(-8).map((r, i, all) => (
                     <tr key={r.at + r.signature} data-testid={`split-round-${i}`}>
-                      <td style={{ textAlign: "center" }}>{state.history.length - all.length + i + 1}</td>
-                      <td style={{ textAlign: "center" }}>{r.exported}</td>
+                      <td>{state.history.length - all.length + i + 1}</td>
+                      <td>{r.exported}</td>
                       {classes.map((c) => (
                         <td key={c} style={{ textAlign: "center" }}>
                           {r.classes[c]?.too_small ? "—" : pct(r.classes[c]?.gap ?? null)}
@@ -335,47 +336,78 @@ export default function SplitPanel({ camera, feature, classes, revision, onPromo
               {state.history.length > 1 && <GapTrend history={state.history} classes={classes} />}
             </div>
           )}
+          </div>
 
           {result.extras.offered.length > 0 && (
             <div data-testid="split-extras">
-              <h4 style={{ margin: "8px 0 2px" }}>Extras to consider ({result.extras.offered.length})</h4>
+              <h4 style={{ margin: "12px 0 2px" }}>Extras to consider ({result.extras.offered.length})</h4>
               <p className="muted" style={{ margin: "0 0 4px" }}>
                 About 11% more goldens, so that a random 90% still holds what you chose. Each fills the biggest gap left in its class. You decide.
               </p>
-              <ul style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 6, padding: 0, listStyle: "none" }}>
-                {result.extras.offered.map((e) => {
-                  const cls = e.class ?? "";
-                  const done = promoted.has(e.frame);
-                  return (
-                    <li key={e.frame} data-testid={`split-extra-${e.frame}`} style={{ border: `1px solid ${classColor(cls, classes)}`, borderRadius: 8, padding: 4 }}>
-                      <img src={thumbUrl(camera, e.frame, feature)} alt={e.frame} style={{ width: "100%", display: "block" }} />
-                      <code style={{ fontSize: 10 }}>{e.frame}</code>
-                      {e.suspect && (
-                        <div role="note" style={{ fontSize: 11 }}>
-                          ⚠ the nearest labeled picture is of another class — check the label
-                        </div>
-                      )}
-                      <button onClick={() => promote(e.frame, cls)} disabled={done}>
-                        {done ? "⭐ golden" : `⭐ Make golden (${cls})`}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <table aria-label="Extras to consider">
+                <thead>
+                  <tr>
+                    <th>Picture</th>
+                    <th>File</th>
+                    <th>Class</th>
+                    <th>Check</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.extras.offered.map((e) => {
+                    const cls = e.class ?? "";
+                    const done = promoted.has(e.frame);
+                    return (
+                      <tr key={e.frame} data-testid={`split-extra-${e.frame}`}>
+                        <td>
+                          <img src={thumbUrl(camera, e.frame, feature)} alt={e.frame} style={{ height: 64, display: "block", borderRadius: 4 }} />
+                        </td>
+                        <td>
+                          <code>{e.frame}</code>
+                        </td>
+                        <td style={{ color: classColor(cls, classes) }}>{cls}</td>
+                        <td>{e.suspect ? <span role="note">⚠ the nearest labeled picture is of another class — check the label</span> : ""}</td>
+                        <td>
+                          <button onClick={() => promote(e.frame, cls)} disabled={done}>
+                            {done ? "⭐ golden" : `⭐ Make golden (${cls})`}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
 
           {missed.length > 0 && (
             <div data-testid="split-missed" style={{ opacity: stale ? 0.45 : 1 }}>
-              <h4 style={{ margin: "8px 0 2px" }}>Goldens missed most often when hidden</h4>
-              <ul style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 4, padding: 0, listStyle: "none" }}>
-                {missed.map(([frame, p]) => (
-                  <li key={frame} data-testid={`split-missed-${frame}`} style={{ fontSize: 11 }}>
-                    <img src={thumbUrl(camera, frame, feature)} alt={frame} style={{ width: "100%", display: "block" }} />
-                    missed {p.missed} of {p.hidden}
-                  </li>
-                ))}
-              </ul>
+              <h4 style={{ margin: "12px 0 2px" }}>Goldens missed most often when hidden</h4>
+              <table aria-label="Goldens missed most often">
+                <thead>
+                  <tr>
+                    <th>Picture</th>
+                    <th>File</th>
+                    <th>Missed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {missed.map(([frame, p]) => (
+                    <tr key={frame} data-testid={`split-missed-${frame}`}>
+                      <td>
+                        <img src={thumbUrl(camera, frame, feature)} alt={frame} style={{ height: 64, display: "block", borderRadius: 4 }} />
+                      </td>
+                      <td>
+                        <code>{frame}</code>
+                      </td>
+                      <td>
+                        missed {p.missed} of {p.hidden}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </div>

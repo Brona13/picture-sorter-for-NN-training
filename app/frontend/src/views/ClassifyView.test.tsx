@@ -1397,14 +1397,13 @@ test("the matrix is read again after Refresh scores", async () => {
   await waitFor(() => expect(calls.filter((c) => c.url.includes("/insights?")).length).toBeGreaterThan(before));
 });
 
-test("a step-2 Classifier has the split simulation under the matrix in the options panel, asked for by its own Classifier; step 1 has none", async () => {
+test("a step-2 Classifier has the split simulation in the main zone above the pictures, asked for by its own Classifier; step 1 has none", async () => {
   state = baseState({ step: 2, views: [...baseState().views, FN] });
   const first = render(<ClassifyView camera="camA" />);
   await cardEl("a.png");
   const region = await screen.findByTestId("split-region");
-  expect(regions().getByTestId("split-region")).toBeInTheDocument();
-  expect(screen.getByTestId("matrix-region").compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(region.compareDocumentPosition(screen.getByTestId("grid-controls")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(regions().queryByTestId("split-region")).toBeNull(); // no longer in the options panel
+  expect(region.compareDocumentPosition(await screen.findByText("a.png")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // above the pictures
   await within(region).findByRole("button", { name: "Run" });
   expect(calls.some((c) => c.method === "GET" && c.url.includes("/classify/split?feature=seal"))).toBe(true);
   first.unmount();

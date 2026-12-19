@@ -19,6 +19,7 @@ import DeletedByDay from "../classify/DeletedByDay";
 import { ProductRow, SearchNote, ShowAgain, showsProductRow } from "../classify/SearchExtras";
 import SidePanel, { PanelSection } from "../SidePanel";
 import CenterPanel from "../classify/CenterPanel";
+import InfoTip from "../InfoTip";
 import SplitPanel from "../classify/SplitPanel";
 import StartGoldensPanel from "../classify/StartGoldensPanel";
 import SuggestPanel from "../classify/SuggestPanel";
@@ -473,10 +474,14 @@ export default function ClassifyView({ camera, product, focus }: { camera: strin
       </PanelSection>
     ) : null;
 
-  // The split simulation sits under the confusion matrix: both ask how well the goldens teach the other pictures.
+  // The split simulation has its own place in the main zone, above the pictures: it is a working area (a table, a chart,
+  // the rounds and the extras to decide on), too wide for the options panel.
   const splitPanel =
     st?.step === 2 ? (
-      <PanelSection title="Split simulation" info={SPLIT_INFO} testId="split-region">
+      <details open data-testid="split-region" style={{ margin: "8px 0 14px" }}>
+        <summary>
+          Split simulation <InfoTip label="Split simulation">{SPLIT_INFO}</InfoTip>
+        </summary>
         <SplitPanel
           key={`${camera}/${feature}`}
           camera={camera}
@@ -490,7 +495,7 @@ export default function ClassifyView({ camera, product, focus }: { camera: strin
             bump();
           }}
         />
-      </PanelSection>
+      </details>
     ) : null;
 
   return (
@@ -499,7 +504,7 @@ export default function ClassifyView({ camera, product, focus }: { camera: strin
         Classify — {camera}
         {focus ? ` › ${focusName}` : product ? ` › ${product}` : ""}
       </h2>
-      <SidePanel panel={<>{matrixPanel}{splitPanel}{startPanel}{gridPanel}</>} wide>
+      <SidePanel panel={<>{matrixPanel}{startPanel}{gridPanel}</>} wide>
       {focus && (
         // Locked to one ROI: the way back and the three views are all navigation, so they share one line.
         <div style={navRow}>
@@ -555,6 +560,8 @@ export default function ClassifyView({ camera, product, focus }: { camera: strin
           {refreshRow}
         </div>
       )}
+
+      {splitPanel}
 
       {mode === "scatter" && st && (
         <ClassifyScatter camera={camera} feature={feature} mode={stepMode} mute={stepMode.muting ? stepTwoMute : undefined} grid={st.settings} onGrid={changeSetting} onChanged={bump} onNotice={setNotice} onError={setError} />
