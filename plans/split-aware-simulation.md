@@ -58,3 +58,12 @@ Technique name: repeated random subsampling / Monte Carlo cross-validation [Cert
 - With few NG pictures the honest answer will often be "add NG first" [Likely].
 - Not validated against a real DS round. A later check: compare the simulation's prediction with the actual DS verification score of a round.
 - Related parked work: importing the trained model and adding only what it gets wrong (`plans/dataset-collection-plan.md`, phases 2 to 4). The two are complementary.
+
+## Experiment log (real data, 2026-12-19)
+Dataset: one camera, step-1 freeze 501 OK / 43 NG (544 pictures); step-2 Classifier with 146 goldens (NG 32, OK 114) and 389 other labelled pictures. Seed 0, 50 runs, pool on.
+
+**Round set 1, hypothesis A: gap-filling extras raise the hidden-golden score / shrink the gap.** Six rounds, goldens 133 to 146. Final: hidden goldens NG worst 0% / typical 8.3% / best 50%, OK 23.1 / 41.7 / 57.1 (gap 18.6); the other labelled pictures NG 100%, OK 97.8 / 99.2 / 99.7. OK gap by round 15.4, 24.6, 18, 28.2, 21.8, 18.6 (no trend); NG gap 0 until round 6 (worst equals typical = always missed; a small gap at a low level is not stability). Result: **A not supported** [Likely; one dataset, one seed, about 3 hidden NG per run]. Reading [Likely]: goldens are chosen to differ, so a hidden golden has no look-alike left in the rest; the other pictures are ordinary and are matched. The set covers the labelled pictures (about 99%).
+
+**Hypothesis B (built v1.178.0): twins.** Adding the nearest labelled look-alike of the most-missed goldens raises the hidden-golden typical accuracy. Decide before the round: success = hidden-golden typical accuracy of OK clearly above 41.7% after about 15 twins (Runs 200 for the comparison), and the other-pictures rows stay at 97% or more. Otherwise B is dead as well. NG cannot be judged: only about 11 NG pictures are left outside the goldens; NG means "needs more real NG pictures". Watch the typical level, not the gap.
+
+**Not tested, the one that matters:** whether the simulation predicts DS. Compare it with the DS verification score of a real round. The proxy is nearest-picture matching on ResNet50; DS trains Faster R-CNN, so 8% NG in the proxy may be far too harsh [Likely].

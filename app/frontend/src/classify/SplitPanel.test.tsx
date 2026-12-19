@@ -210,3 +210,31 @@ test("a new revision of the page (a golden promoted elsewhere) reads the state a
   view.rerender(<SplitPanel camera="camA" feature="seal" classes={["OK", "NG"]} revision={1} onPromoted={vi.fn()} onError={vi.fn()} />);
   await waitFor(() => expect(calls.filter((c) => c.method === "GET").length).toBe(before + 1));
 });
+
+test("twins are offered by default beside the golden they copy; the choice switches to the gap-filling list", async () => {
+  const r = result();
+  r.extras.twins = [{ frame: "t1.png", rank: 1, gap: 0, suspect: false, class: "NG", twin_of: "ng1.png", similarity: 0.97, missed: 3, hidden: 5 }];
+  state = { ...base(), result: r, stale: false };
+  mount();
+  const t1 = await screen.findByTestId("split-extra-t1.png");
+  expect(screen.getByTestId("split-extras").getAttribute("data-mode")).toBe("twins");
+  expect(t1.textContent).toContain("ng1.png · missed 3 of 5");
+  expect(screen.getByTestId("split-twin-of-t1.png").querySelector("img")!.getAttribute("src")).toContain("/frames/ng1.png/thumb");
+  expect(screen.queryByTestId("split-extra-x1.png")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Kind of extras"), { target: { value: "gaps" } });
+  expect(await screen.findByTestId("split-extra-x1.png")).toBeTruthy();
+  expect(screen.queryByTestId("split-extra-t1.png")).toBeNull();
+});
+
+test("no twins says so; a result stored before the twins existed shows the gap list without a choice", async () => {
+  const r = result();
+  r.extras.twins = [];
+  state = { ...base(), result: r, stale: false };
+  const { view } = mount();
+  expect((await screen.findByTestId("split-no-extras")).textContent).toContain("No golden was missed");
+  view.unmount();
+  state = { ...base(), result: result(), stale: false };
+  mount();
+  await screen.findByTestId("split-extra-x1.png");
+  expect(screen.queryByLabelText("Kind of extras")).toBeNull();
+});

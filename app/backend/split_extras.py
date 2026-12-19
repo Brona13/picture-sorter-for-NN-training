@@ -11,6 +11,10 @@ A far picture may also be an outlier or a wrong label, so every pick says whethe
 class** (``suspect``): such a picture lies on the border or may be mislabelled. The list is a hint; the user approves each extra, as
 with Suggested goldens, and no label is ever changed here.
 
+A second rule, **twins** (v1.178.0, after the first real run showed that gap-filling extras are one-of-a-kind pictures that are missed
+again when hidden): for each exported picture the simulation missed when it was hidden, the nearest labelled picture of the same class
+that is not exported, so that hiding the golden leaves a look-alike in the training part. The goldens missed most often come first.
+
 Pure functions of "frames, their unit-norm embedding and their labels"; no database, no files. Ties (equal gaps to 6 decimals) are
 broken by a hash of the file name, never by the order the files happen to be in.
 """
@@ -101,6 +105,71 @@ def rank(
             })
             near = np.maximum(near, unit[cand_rows] @ unit[row])
         out[cls] = picks
+    return out
+
+
+def twins(
+    *,
+    frames: list[str],
+    matrix: np.ndarray,
+    labels: dict[str, str],
+    exported: Iterable[str],
+    pictures: dict[str, dict],
+    pool: Iterable[str] | None = None,
+    count: int | None = None,
+) -> list[dict]:
+    """Look-alikes for the exported pictures that the simulation missed when it hid them.
+
+    ``pictures``: the per-picture statistics of ``split_simulation.run`` (``hidden``, ``missed``). Exported pictures are taken in the
+    order of their miss rate (missed / hidden), then missed count, then name hash; pictures never missed or never hidden get none.
+    Each gets the nearest unused candidate of its own class (cosine similarity); a golden without a free candidate is skipped.
+    ``count``: stop after this many. Each entry: ``frame``, ``rank``, ``class``, ``twin_of`` (the golden), ``similarity`` (cosine, 0 to 1
+    scale of the pair), ``missed``/``hidden`` of the golden, ``suspect`` (the twin's nearest other labelled picture is of another class).
+    """
+    row_of = {f: i for i, f in enumerate(frames)}
+    unit = split_simulation._unit_rows(matrix)
+    if unit.shape[0] != len(frames):
+        raise ValueError("matrix must have one row per frame")
+    exported_set = {f for f in exported if f in row_of and f in labels}
+    if pool is None:
+        candidates = {f for f in frames if f in labels and f not in exported_set}
+    else:
+        candidates = {f for f in pool if f in row_of and f in labels and f not in exported_set}
+    everyone = sorted(exported_set | candidates)
+    every_rows = np.array([row_of[f] for f in everyone], dtype=np.int64)
+    every_class = np.array([labels[f] for f in everyone])
+
+    def rate(f: str) -> tuple:
+        p = pictures.get(f) or {}
+        hidden, missed = int(p.get("hidden", 0)), int(p.get("missed", 0))
+        return (-(missed / hidden if hidden else 0.0), -missed, _name_key(f))
+
+    order = [f for f in sorted(exported_set, key=rate) if int((pictures.get(f) or {}).get("missed", 0)) > 0 and int((pictures.get(f) or {}).get("hidden", 0)) > 0]
+    free = set(candidates)
+    out: list[dict] = []
+    for golden in order:
+        if count is not None and len(out) >= count:
+            break
+        cls = labels[golden]
+        mates = sorted(f for f in free if labels[f] == cls)
+        if not mates:
+            continue
+        mate_rows = np.array([row_of[f] for f in mates], dtype=np.int64)
+        sims = unit[mate_rows] @ unit[row_of[golden]]
+        names = np.array([_name_key(f) for f in mates], dtype=np.int64)
+        best = int(np.lexsort((names, -np.round(sims, 6)))[0])
+        twin = mates[best]
+        free.discard(twin)
+        row = row_of[twin]
+        around = unit[every_rows] @ unit[row]
+        around[every_rows == row] = -np.inf
+        nearest_class = every_class[int(around.argmax())] if np.isfinite(around.max()) else cls
+        p = pictures[golden]
+        out.append({
+            "frame": twin, "rank": len(out) + 1, "class": cls, "twin_of": golden,
+            "similarity": float((sims[best] + 1.0) / 2.0), "missed": int(p["missed"]), "hidden": int(p["hidden"]),
+            "suspect": bool(nearest_class != cls),
+        })
     return out
 
 

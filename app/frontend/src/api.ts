@@ -1310,6 +1310,11 @@ export interface SplitExtra {
   /** Its nearest labelled picture is of another class: a border picture or a wrong label. */
   suspect: boolean;
   class?: string;
+  /** Twins only: the golden this picture is the look-alike of, how alike (0 to 1) and how often that golden was missed when hidden. */
+  twin_of?: string;
+  similarity?: number;
+  missed?: number;
+  hidden?: number;
 }
 export interface SplitRound {
   at: string;
@@ -1336,7 +1341,7 @@ export interface SplitResult {
     classes: Record<string, SplitClassStats>;
     pictures: Record<string, SplitPictureStats>;
   };
-  extras: { count: number; offered: SplitExtra[]; ranked: Record<string, SplitExtra[]> };
+  extras: { count: number; offered: SplitExtra[]; ranked: Record<string, SplitExtra[]>; /** Absent in a result stored before v1.178.0. */ twins?: SplitExtra[] };
   history?: SplitRound[];
 }
 export interface SplitUnavailable {

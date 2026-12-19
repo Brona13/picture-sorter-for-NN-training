@@ -134,3 +134,39 @@ class PickTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TwinTests(unittest.TestCase):
+    def test_a_missed_golden_gets_its_nearest_look_alike_of_the_same_class(self):
+        frames, m, labels = world({
+            "g1": ("OK", 0), "g2": ("OK", 90), "near1": ("OK", 3), "near2": ("OK", 88), "far": ("OK", 45),
+            "ng_g": ("NG", 170), "ng_near": ("NG", 172),
+        })
+        pictures = {"g1": {"hidden": 10, "missed": 8}, "g2": {"hidden": 10, "missed": 2}, "ng_g": {"hidden": 4, "missed": 0}}
+        out = se.twins(frames=frames, matrix=m, labels=labels, exported=["g1", "g2", "ng_g"], pictures=pictures)
+        self.assertEqual([(e["twin_of"], e["frame"]) for e in out], [("g1", "near1"), ("g2", "near2")])   # worst miss rate first; no twin for a never-missed golden
+        self.assertEqual([e["rank"] for e in out], [1, 2])
+        self.assertEqual((out[0]["missed"], out[0]["hidden"], out[0]["class"]), (8, 10, "OK"))
+        self.assertGreater(out[0]["similarity"], 0.99)
+
+    def test_a_picture_is_the_twin_of_one_golden_only(self):
+        frames, m, labels = world({"g1": ("OK", 0), "g2": ("OK", 2), "only": ("OK", 1), "other": ("OK", 60), "ng": ("NG", 170)})
+        pictures = {"g1": {"hidden": 10, "missed": 9}, "g2": {"hidden": 10, "missed": 8}}
+        out = se.twins(frames=frames, matrix=m, labels=labels, exported=["g1", "g2", "ng"], pictures=pictures)
+        self.assertEqual(len({e["frame"] for e in out}), len(out))
+        self.assertEqual(out[0]["frame"], "only")
+        self.assertEqual(out[1]["frame"], "other")                 # the second golden takes the next nearest, not the same picture
+
+    def test_the_count_limits_and_a_class_without_candidates_gives_none(self):
+        frames, m, labels = world({"g1": ("OK", 0), "g2": ("OK", 90), "a": ("OK", 1), "b": ("OK", 89), "ng_g": ("NG", 170)})
+        pictures = {"g1": {"hidden": 5, "missed": 5}, "g2": {"hidden": 5, "missed": 4}, "ng_g": {"hidden": 5, "missed": 5}}
+        out = se.twins(frames=frames, matrix=m, labels=labels, exported=["g1", "g2", "ng_g"], pictures=pictures, count=1)
+        self.assertEqual(len(out), 1)
+        out = se.twins(frames=frames, matrix=m, labels=labels, exported=["g1", "g2", "ng_g"], pictures=pictures)
+        self.assertNotIn("ng_g", [e["twin_of"] for e in out])       # NG has nothing left in the pool
+
+    def test_nothing_missed_means_no_twins_and_the_border_is_flagged(self):
+        frames, m, labels = world({"g": ("OK", 0), "t": ("OK", 40), "ng": ("NG", 42), "ng_g": ("NG", 170)})
+        self.assertEqual(se.twins(frames=frames, matrix=m, labels=labels, exported=["g", "ng_g"], pictures={"g": {"hidden": 5, "missed": 0}}), [])
+        out = se.twins(frames=frames, matrix=m, labels=labels, exported=["g", "ng_g"], pictures={"g": {"hidden": 5, "missed": 3}})
+        self.assertTrue(out[0]["suspect"])                           # the twin sits next to an NG picture

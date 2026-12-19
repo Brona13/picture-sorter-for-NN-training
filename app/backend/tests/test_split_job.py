@@ -70,6 +70,10 @@ class ComputeTests(JobCase):
         self.assertTrue(offered and not offered & golden)
         self.assertEqual(len(offered), out["extras"]["count"])
         self.assertEqual(out["extras"]["count"], 2)                      # about 11% of 14
+        for t in out["extras"]["twins"]:                                 # look-alikes of missed goldens, never an exported picture
+            self.assertIn(t["twin_of"], out["simulation"]["pictures"])
+            self.assertNotIn(t["frame"], out["simulation"]["pictures"])
+            self.assertLessEqual(len(out["extras"]["twins"]), out["extras"]["count"])
 
     def test_without_the_pool_no_pool_numbers(self):
         out = split_job.compute(CAM, FEAT, runs=10, use_pool=False)

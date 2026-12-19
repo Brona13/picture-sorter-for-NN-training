@@ -197,6 +197,7 @@ def compute(
     ranked = split_extras.rank(frames=kept, matrix=matrix, labels=lab, exported=exported, limit=EXTRAS_DEPTH)
     count = split_extras.default_count(sim["exported"])
     offered = split_extras.pick(ranked, {c: v["exported"] for c, v in sim["classes"].items()}, count)
+    twins = split_extras.twins(frames=kept, matrix=matrix, labels=lab, exported=exported, pictures=sim["pictures"], count=count)
     return {
         "available": True,
         "camera": camera,
@@ -206,5 +207,5 @@ def compute(
         "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "use_pool": use_pool,
         "simulation": sim,
-        "extras": {"count": count, "offered": offered, "ranked": ranked},
+        "extras": {"count": count, "offered": offered, "ranked": ranked, "twins": twins},
     }

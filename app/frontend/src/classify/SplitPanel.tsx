@@ -87,6 +87,7 @@ export default function SplitPanel({ camera, feature, classes, revision, onPromo
   const [state, setState] = useState<SplitState | null>(null);
   const [runs, setRuns] = useState<number | null>(null);
   const [usePool, setUsePool] = useState(true);
+  const [offerMode, setOfferMode] = useState<"twins" | "gaps">("twins");
   const [jobId, setJobId] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [promoted, setPromoted] = useState<Set<string>>(new Set());
@@ -338,48 +339,78 @@ export default function SplitPanel({ camera, feature, classes, revision, onPromo
           )}
           </div>
 
-          {result.extras.offered.length > 0 && (
-            <div data-testid="split-extras">
-              <h4 style={{ margin: "12px 0 2px" }}>Extras to consider ({result.extras.offered.length})</h4>
-              <p className="muted" style={{ margin: "0 0 4px" }}>
-                About 11% more goldens, so that a random 90% still holds what you chose. Each fills the biggest gap left in its class. You decide.
-              </p>
-              <table aria-label="Extras to consider">
-                <thead>
-                  <tr>
-                    <th>Picture</th>
-                    <th>File</th>
-                    <th>Class</th>
-                    <th>Check</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.extras.offered.map((e) => {
-                    const cls = e.class ?? "";
-                    const done = promoted.has(e.frame);
-                    return (
-                      <tr key={e.frame} data-testid={`split-extra-${e.frame}`}>
-                        <td>
-                          <img src={thumbUrl(camera, e.frame, feature)} alt={e.frame} style={{ height: 64, display: "block", borderRadius: 4 }} />
-                        </td>
-                        <td>
-                          <code>{e.frame}</code>
-                        </td>
-                        <td style={{ color: classColor(cls, classes) }}>{cls}</td>
-                        <td>{e.suspect ? <span role="note">⚠ the nearest labeled picture is of another class — check the label</span> : ""}</td>
-                        <td>
-                          <button onClick={() => promote(e.frame, cls)} disabled={done}>
-                            {done ? "⭐ golden" : `⭐ Make golden (${cls})`}
-                          </button>
-                        </td>
+          {(() => {
+            const twins = result.extras.twins;
+            const mode = twins === undefined ? "gaps" : offerMode; // a result stored before the twins existed has only the gap list
+            const list = mode === "twins" ? (twins ?? []) : result.extras.offered;
+            return (
+              <div data-testid="split-extras" data-mode={mode}>
+                <h4 style={{ margin: "12px 0 2px" }}>
+                  Extras to consider ({list.length}){" "}
+                  {twins !== undefined && (
+                    <select aria-label="Kind of extras" value={offerMode} onChange={(e) => setOfferMode(e.target.value as "twins" | "gaps")} style={{ fontWeight: 400 }}>
+                      <option value="twins">Twins of the goldens that were missed</option>
+                      <option value="gaps">Fill the biggest gaps</option>
+                    </select>
+                  )}
+                </h4>
+                <p className="muted" style={{ margin: "0 0 4px" }}>
+                  {mode === "twins"
+                    ? "Each is the nearest labeled look-alike of a golden that was missed when hidden, so a hidden golden leaves a similar picture in the training part. The most-missed goldens come first. You decide."
+                    : "About 11% more goldens, so that a random 90% still holds what you chose. Each fills the biggest gap left in its class. You decide."}
+                </p>
+                {list.length === 0 ? (
+                  <p className="muted" data-testid="split-no-extras">
+                    {mode === "twins" ? "No golden was missed when hidden, or no look-alike is left in its class." : "No labeled picture is left to offer."}
+                  </p>
+                ) : (
+                  <table aria-label="Extras to consider">
+                    <thead>
+                      <tr>
+                        <th>Picture</th>
+                        <th>File</th>
+                        {mode === "twins" && <th>Twin of</th>}
+                        <th>Class</th>
+                        <th>Check</th>
+                        <th />
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+                    </thead>
+                    <tbody>
+                      {list.map((e) => {
+                        const cls = e.class ?? "";
+                        const done = promoted.has(e.frame);
+                        return (
+                          <tr key={e.frame} data-testid={`split-extra-${e.frame}`}>
+                            <td>
+                              <img src={thumbUrl(camera, e.frame, feature)} alt={e.frame} style={{ height: 64, display: "block", borderRadius: 4 }} />
+                            </td>
+                            <td>
+                              <code>{e.frame}</code>
+                            </td>
+                            {mode === "twins" && (
+                              <td data-testid={`split-twin-of-${e.frame}`}>
+                                {e.twin_of && <img src={thumbUrl(camera, e.twin_of, feature)} alt={`golden ${e.twin_of}`} style={{ height: 64, display: "block", borderRadius: 4 }} />}
+                                <small className="muted">
+                                  {e.twin_of} · missed {e.missed} of {e.hidden}
+                                </small>
+                              </td>
+                            )}
+                            <td style={{ color: classColor(cls, classes) }}>{cls}</td>
+                            <td>{e.suspect ? <span role="note">⚠ the nearest labeled picture is of another class — check the label</span> : ""}</td>
+                            <td>
+                              <button onClick={() => promote(e.frame, cls)} disabled={done}>
+                                {done ? "⭐ golden" : `⭐ Make golden (${cls})`}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            );
+          })()}
 
           {missed.length > 0 && (
             <div data-testid="split-missed" style={{ opacity: stale ? 0.45 : 1 }}>
