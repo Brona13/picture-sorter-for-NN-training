@@ -1,0 +1,60 @@
+---
+name: split-aware-simulation
+description: Plan for a per-camera shuffle simulation of the downstream 90/10 split, in the step-2 Classifier options pane, plus a mathematically chosen top-up of about 10 percent extra pictures. Stage 1 (backend function) built in v1.174.1.
+status: agreed 2026-12-19; stage 1 built in v1.174.1, stages 2 to 5 not built
+document_type: plan
+last_updated: 2026-12-19
+---
+
+# Split-aware simulation: plan (agreed with the user by voice 2026-12-19; stage 1 built)
+
+Tags: [Certain] seen in notes or code docs, [Likely] strong inference, [Guessing] gap-filling. Source of the idea: `discussions/session-handover-2026-11-24-split-aware-dataset-strategy.md`.
+
+## Why
+- Downstream (DS) trains on a random 90% and verifies on the other 10% of the exported pictures [Certain, user statement 2026-11-24].
+- The user had assumed 100% training and exported as few pictures as possible.
+- First rounds are about 100 to 150 pictures, roughly 20 to 30 NG. A random 10% then holds 2 to 3 NG pictures, so the verification score is mostly luck [Certain, arithmetic].
+- To make downstream's 90% equal the set chosen today, add about 11% more pictures (1 / 0.9). Reshuffling adds no pictures [Certain].
+
+## Decisions (user, voice, 2026-12-19)
+1. **Per camera**, not across cameras. Reason: nobody can check whether DS splits per sub-dataset or per collection. The per-dataset reading is a [Guessing]. If it later turns out to be per collection, a Models-page version is the follow-up.
+2. **Lives in the step-2 Classifier options pane**, next to the confusion matrix. It reads frozen labels, goldens and cached ResNet50 embeddings there.
+3. **50 reshuffles by default, adjustable.** 50 is a guess, not a calculated value. With 20 to 30 NG pictures the spread stays wide; more runs steady the average, not the answer.
+4. **Summary:** small table plus one spread chart, never a single score.
+   - Per class: worst, typical and best accuracy across runs. A big gap between worst and typical means the set needs padding.
+   - Per picture: how often it was misclassified when held out, and how often it served as a golden.
+5. **Runs as a background job** with a progress bar, like the scatter projection. Embeddings are cached, so only the golden-versus-test comparison repeats.
+6. **Goldens are the core set.** About 10% extra pictures are added from the labeled pool by a mathematical ranking. The user approves each one (ranked hint, human decides), like *Suggested goldens*.
+7. The user wants to try it and test, then judge.
+
+## Algorithm (built in `split_simulation.py`, v1.174.1)
+1. Exported set = goldens + approved extras. Extras count defaults to about 11% of the goldens, adjustable (stage 2 and 4; stage 1 takes the set as given).
+2. Per run: hide a random 10% of the exported set (rounded half up, at least one), the other 90% is the "training part". Run `i` draws from `default_rng([seed, i])`, so the whole simulation and every single run can be repeated.
+3. Classify each hidden picture by its nearest training picture per class (cosine similarity, ResNet50 embedding of the Box rectangle): the rule of the confusion matrix, with the training part in the place of the goldens. A class with no picture in the training part of a run cannot be predicted: its hidden pictures count as missed.
+4. Repeat for N runs (default 50). Per class: worst (5th percentile), typical (median), best (95th percentile) of the accuracy over the runs that hid a picture of the class, and the gap typical minus worst. Per picture: runs hidden, runs missed, times it was the nearest training picture, runs trained on.
+5. Switches: `goldens_fixed` keeps the goldens in every training part (default off, the faithful setting: DS does not know the goldens). `pool` = labelled pictures that are not exported; each run also classifies them, giving a steadier per-class number than 2 to 3 hidden pictures.
+6. A class with fewer than 5 exported pictures (`MIN_PER_CLASS`, a [Guessing]) gets no numbers: "add pictures first".
+
+Technique name: repeated random subsampling / Monte Carlo cross-validation [Certain].
+
+## Open decisions (settle at the computer)
+- **Do goldens fall into the held-out part in a run?** Downstream cuts blindly, so a faithful simulation lets them. An earlier voice discussion leaned toward keeping goldens fixed. They conflict. [Guessing] Make it a switch, default faithful (goldens can be held out), and compare both on `drone` or another real camera.
+- **Test power:** with 2 to 3 held-out NG per run the per-run number is coarse. [Guessing] Also score the labeled pool pictures that are not exported, in every run, to get a steadier signal. Decide after seeing real spreads.
+- **How extras are ranked (agreed, voice 2026-12-19):** rank candidates by how much they fill a gap, meaning far from every picture already in the set, within each class. The user approves each one, like the Suggested goldens panel. Reuse ideas from `golden_start.py` and `suggest_goldens.py` (not read in this session). Risk: far-away pictures may be outliers or mislabeled, hence human approval.
+- **Padding rule (agreed in principle, voice 2026-12-19):** add pictures until the worst run is close to the typical run. "Worst run" means the 5th percentile of the runs (agreed, voice 2026-12-19), not the single worst, because with 2 to 3 held-out NG one unlucky cut is mostly noise. Start with about 11% extra. The margin for "close" is not chosen; set it at the computer from real numbers.
+- **Iterative loop and stop signal:** the user expects to repeat: run, check the gap, add suggested extras, run again. Show the gap per round as a trend. If the gap stops shrinking after a few rounds, the message is "you need more real NG pictures", not more padding. With 20 to 30 NG pictures some spread always stays [Likely].
+- **Frozen versions:** run on the current labels or on a frozen step-2 freeze? [Guessing] current Classifier state first, freeze later.
+- Per-class minimum size: with fewer than a handful of pictures per class the simulation should say "add pictures first" instead of printing numbers.
+
+## Stages (each = one version, one patch)
+1. **Backend function** (built, v1.174.1) `split_simulation.py`: takes pictures, labels, embedding, N, extras count, seed, goldens switch. Pure function over "a set of pictures in an ROI plus an embedding" so other flows can reuse it (north-star guidance). Unit tests on synthetic embeddings with known separation (`tests/test_split_simulation.py`). Not run on real pictures yet.
+2. **Extras ranking** reusing the existing golden-suggestion code, with tests.
+3. **Background job + API** (`POST` start, poll via the existing jobs endpoint, `GET` result cached per Classifier).
+4. **UI region** in the step-2 Classifier options pane: N input, extras input, Run, progress, table, spread chart, approve-extras list.
+5. **Docs and delivery:** `docs/current-project.md`, `docs/changelog.md`, bump `appinfo.py`, patch plus `frontend-dist-vX.Y.Z.zip` (work laptop has no npm). State plainly what was not clicked through.
+
+## Limits
+- The simulation uses ResNet50 embeddings with nearest-golden logic. Downstream trains Faster R-CNN. Stability here is a proxy, not proof [Certain].
+- With few NG pictures the honest answer will often be "add NG first" [Likely].
+- Not validated against a real DS round. A later check: compare the simulation's prediction with the actual DS verification score of a round.
+- Related parked work: importing the trained model and adding only what it gets wrong (`plans/dataset-collection-plan.md`, phases 2 to 4). The two are complementary.
