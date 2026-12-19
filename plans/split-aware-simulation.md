@@ -1,12 +1,12 @@
 ---
 name: split-aware-simulation
-description: Plan for a per-camera shuffle simulation of the downstream 90/10 split, in the step-2 Classifier options pane, plus a mathematically chosen top-up of about 10 percent extra pictures. Stage 1 (backend function) built in v1.174.1.
-status: agreed 2026-12-19; stage 1 built in v1.174.1, stages 2 to 5 not built
+description: Plan for a per-camera shuffle simulation of the downstream 90/10 split, in the step-2 Classifier options pane, plus a mathematically chosen top-up of about 10 percent extra pictures. Stages 1 and 2 (backend functions) built in v1.174.1 and v1.174.2.
+status: agreed 2026-12-19; stages 1 and 2 built (v1.174.1, v1.174.2), stages 3 to 5 not built
 document_type: plan
 last_updated: 2026-12-19
 ---
 
-# Split-aware simulation: plan (agreed with the user by voice 2026-12-19; stage 1 built)
+# Split-aware simulation: plan (agreed with the user by voice 2026-12-19; stages 1 and 2 built)
 
 Tags: [Certain] seen in notes or code docs, [Likely] strong inference, [Guessing] gap-filling. Source of the idea: `discussions/session-handover-2026-11-24-split-aware-dataset-strategy.md`.
 
@@ -48,7 +48,7 @@ Technique name: repeated random subsampling / Monte Carlo cross-validation [Cert
 
 ## Stages (each = one version, one patch)
 1. **Backend function** (built, v1.174.1) `split_simulation.py`: takes pictures, labels, embedding, N, extras count, seed, goldens switch. Pure function over "a set of pictures in an ROI plus an embedding" so other flows can reuse it (north-star guidance). Unit tests on synthetic embeddings with known separation (`tests/test_split_simulation.py`). Not run on real pictures yet.
-2. **Extras ranking** reusing the existing golden-suggestion code, with tests.
+2. **Extras ranking** (built, v1.174.2) `split_extras.py`: per class, greedy farthest-point ranking of the unexported labelled pictures against the class's exported ones, a `suspect` flag (nearest labelled picture is of another class), proportional sharing of about 11% extras. Does not reuse `suggest_goldens.py` (other question), only the name-hash tie-break. Tests: `tests/test_split_extras.py`.
 3. **Background job + API** (`POST` start, poll via the existing jobs endpoint, `GET` result cached per Classifier).
 4. **UI region** in the step-2 Classifier options pane: N input, extras input, Run, progress, table, spread chart, approve-extras list.
 5. **Docs and delivery:** `docs/current-project.md`, `docs/changelog.md`, bump `appinfo.py`, patch plus `frontend-dist-vX.Y.Z.zip` (work laptop has no npm). State plainly what was not clicked through.

@@ -354,6 +354,7 @@ All are flat modules in `app/backend/` (see `CLAUDE.md` for the import rule); th
 - `app/backend/motion.py` — object shift/rotation measurement against a reference frame and the suggested augmentation ranges
 - `app/backend/methods_config.py` — which scoring methods are active (global setting `methods.active` in `settings`, pseudo-camera `_global`); `classify.methods_available()` follows it; `api/config_api.py` serves `GET/PUT /api/config/methods` (v1.24.0)
 - `app/backend/split_simulation.py` — the split simulation (v1.174.1, stage 1 of `plans/split-aware-simulation.md`; backend only): repeats the downstream system's random 90/10 split over an exported set and reports, per class, the worst (5th percentile), typical and best accuracy over the runs, and per picture how often it was hidden and missed. Pure function of frames, embedding and labels; not yet wired to an API route or the Classifier page.
+- `app/backend/split_extras.py` — the extras of the split simulation (v1.174.2, stage 2 of the same plan; backend only): per class, ranks the labelled pictures that are not exported by how much each fills a gap (farthest from the class's exported pictures, greedy so picks spread), flags pictures whose nearest labelled picture is of another class (`suspect`), and shares about 11% extras between the classes. Pure function of frames, embedding and labels; not yet wired to an API route or the Classifier page.
 - `app/backend/model_sets.py` — the datasets a model (DS dataset collection) can be built from: step-2 freezes with rectangles, OK / NG counts and picture sizes per camera; `api/models_api.py` serves `GET /api/models/datasets` (v1.152.0; plan `plans/dataset-collection.md`)
 - `app/backend/model_store.py` — saved models (pinned freezes, dataset names, classes), builds and their manifests in the database (schema v11); `api/models_api.py` serves `/api/models/...` (v1.154.0)
 - `app/backend/edge_angle.py` — edge-angle measurement, verdict, settings and per-feature results (rule-based family)
@@ -478,7 +479,7 @@ Most behaviour from v1.51.0 on, and all of v1.152.0 to v1.157.0, was tested with
 
 ### Newest (2026-12-19)
 
-1. **Split simulation, stages 2 to 5 (`plans/split-aware-simulation.md`):** ranking of extra pictures (by how much each fills a gap in its class, user approves), the background job and API, the section in the step-2 Classifier options pane (table, spread chart, gap per round), docs. Stage 1 (`split_simulation.py`, v1.174.1) is built and tested on synthetic data only. Still to decide on real numbers from a camera: the margin for "close" in the padding rule, whether goldens may be hidden in a run, whether to score the unexported labelled pictures too.
+1. **Split simulation, stages 3 to 5 (`plans/split-aware-simulation.md`):** the background job and API, the section in the step-2 Classifier options pane (table, spread chart, gap per round, approve-extras list), docs. Stages 1 and 2 (`split_simulation.py` v1.174.1, `split_extras.py` v1.174.2) are built and tested on synthetic data only. Still to decide on real numbers from a camera: the margin for "close" in the padding rule, whether goldens may be hidden in a run, whether to score the unexported labelled pictures too.
 
 ### Newest (2026-11-06)
 
