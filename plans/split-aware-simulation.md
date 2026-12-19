@@ -1,12 +1,12 @@
 ---
 name: split-aware-simulation
-description: Plan for a per-camera shuffle simulation of the downstream 90/10 split, in the step-2 Classifier options pane, plus a mathematically chosen top-up of about 10 percent extra pictures. Stages 1 and 2 (backend functions) built in v1.174.1 and v1.174.2.
-status: agreed 2026-12-19; stages 1 and 2 built (v1.174.1, v1.174.2), stages 3 to 5 not built
+description: Plan for a per-camera shuffle simulation of the downstream 90/10 split, in the step-2 Classifier options pane, plus a mathematically chosen top-up of about 10 percent extra pictures. Stages 1 to 3 (backend functions, job and API) built in v1.174.1, v1.174.2 and v1.175.0.
+status: agreed 2026-12-19; stages 1 to 3 built (v1.174.1, v1.174.2, v1.175.0), stages 4 and 5 not built
 document_type: plan
 last_updated: 2026-12-19
 ---
 
-# Split-aware simulation: plan (agreed with the user by voice 2026-12-19; stages 1 and 2 built)
+# Split-aware simulation: plan (agreed with the user by voice 2026-12-19; stages 1 to 3 built)
 
 Tags: [Certain] seen in notes or code docs, [Likely] strong inference, [Guessing] gap-filling. Source of the idea: `discussions/session-handover-2026-11-24-split-aware-dataset-strategy.md`.
 
@@ -24,7 +24,7 @@ Tags: [Certain] seen in notes or code docs, [Likely] strong inference, [Guessing
    - Per class: worst, typical and best accuracy across runs. A big gap between worst and typical means the set needs padding.
    - Per picture: how often it was misclassified when held out, and how often it served as a golden.
 5. **Runs as a background job** with a progress bar, like the scatter projection. Embeddings are cached, so only the golden-versus-test comparison repeats.
-6. **Goldens are the core set.** About 10% extra pictures are added from the labeled pool by a mathematical ranking. The user approves each one (ranked hint, human decides), like *Suggested goldens*.
+6. **The goldens are the exported set; about 11% extra pictures are added from the labeled pool by a mathematical ranking.** The user approves each one (ranked hint, human decides, accepting = *Promote* to golden), like *Suggested goldens*.
 7. The user wants to try it and test, then judge.
 
 ## Algorithm (built in `split_simulation.py`, v1.174.1)
@@ -38,7 +38,7 @@ Tags: [Certain] seen in notes or code docs, [Likely] strong inference, [Guessing
 Technique name: repeated random subsampling / Monte Carlo cross-validation [Certain].
 
 ## Open decisions (settle at the computer)
-- **Do goldens fall into the held-out part in a run?** Downstream cuts blindly, so a faithful simulation lets them. An earlier voice discussion leaned toward keeping goldens fixed. They conflict. [Guessing] Make it a switch, default faithful (goldens can be held out), and compare both on `drone` or another real camera.
+- **Do goldens fall into the held-out part in a run? (mostly settled, v1.175.0):** in the app the step-2 Export sends the goldens only (`export_box`), so every exported picture is a golden and an accepted extra is a golden too (*Promote*). Fixing "the goldens" would leave nothing to hide, so the Classifier simulation hides any exported picture, which is also what DS does (it does not know the goldens). The `goldens_fixed` switch stays in `split_simulation.run` for flows whose exported set is not all goldens. Still open: whether the user wants "core" goldens that are never hidden (a separate mark, not built).
 - **Test power:** with 2 to 3 held-out NG per run the per-run number is coarse. [Guessing] Also score the labeled pool pictures that are not exported, in every run, to get a steadier signal. Decide after seeing real spreads.
 - **How extras are ranked (agreed, voice 2026-12-19):** rank candidates by how much they fill a gap, meaning far from every picture already in the set, within each class. The user approves each one, like the Suggested goldens panel. Reuse ideas from `golden_start.py` and `suggest_goldens.py` (not read in this session). Risk: far-away pictures may be outliers or mislabeled, hence human approval.
 - **Padding rule (agreed in principle, voice 2026-12-19):** add pictures until the worst run is close to the typical run. "Worst run" means the 5th percentile of the runs (agreed, voice 2026-12-19), not the single worst, because with 2 to 3 held-out NG one unlucky cut is mostly noise. Start with about 11% extra. The margin for "close" is not chosen; set it at the computer from real numbers.
@@ -49,7 +49,7 @@ Technique name: repeated random subsampling / Monte Carlo cross-validation [Cert
 ## Stages (each = one version, one patch)
 1. **Backend function** (built, v1.174.1) `split_simulation.py`: takes pictures, labels, embedding, N, extras count, seed, goldens switch. Pure function over "a set of pictures in an ROI plus an embedding" so other flows can reuse it (north-star guidance). Unit tests on synthetic embeddings with known separation (`tests/test_split_simulation.py`). Not run on real pictures yet.
 2. **Extras ranking** (built, v1.174.2) `split_extras.py`: per class, greedy farthest-point ranking of the unexported labelled pictures against the class's exported ones, a `suspect` flag (nearest labelled picture is of another class), proportional sharing of about 11% extras. Does not reuse `suggest_goldens.py` (other question), only the name-hash tie-break. Tests: `tests/test_split_extras.py`.
-3. **Background job + API** (`POST` start, poll via the existing jobs endpoint, `GET` result cached per Classifier).
+3. **Background job + API** (built, v1.175.0) `split_job.py`, `api/split_api.py`: `GET` state (can it run, goldens per class, stored result with `stale`, history), `POST` job (`runs`, `seed`, `use_pool`), `DELETE`. Step-2 Classifier only. The exported set is the Classifier's goldens (the step-2 Export sends goldens only), so accepting an extra = *Promote*; the `goldens_fixed` switch is not offered there. Result and history of rounds are stored in the camera's settings (`split.sim.<feature>`). Tests: `tests/test_split_job.py`.
 4. **UI region** in the step-2 Classifier options pane: N input, extras input, Run, progress, table, spread chart, approve-extras list.
 5. **Docs and delivery:** `docs/current-project.md`, `docs/changelog.md`, bump `appinfo.py`, patch plus `frontend-dist-vX.Y.Z.zip` (work laptop has no npm). State plainly what was not clicked through.
 

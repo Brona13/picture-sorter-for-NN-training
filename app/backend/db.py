@@ -1424,7 +1424,7 @@ CLASS_LINES_KEY = "class.lines."  # setting class.lines.<feature> = the lines in
 FEATURE_SETTING_PREFIXES = (
     ROI_STEP_KEY, DETACHED_KEY, DEDUP_INPUT_KEY, DEDUP_MUTED_KEY, CLASS_LINES_KEY,
     "roi.anchor.", "roi.input.", "roi.region.", "vision.",
-    "grid.cols.", "grid.perpage.", "dedup.method.", "dedup.epsilon.", "dedup.min_points.",
+    "grid.cols.", "grid.perpage.", "dedup.method.", "dedup.epsilon.", "dedup.min_points.", "split.sim.",
 )
 
 
