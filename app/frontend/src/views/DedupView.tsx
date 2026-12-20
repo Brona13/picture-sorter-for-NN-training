@@ -827,7 +827,7 @@ export default function DedupView({
         <div>
           <hr />
           <h3>Currently muted — {st.muted_count} frame(s)</h3>
-          <p>Muted frames stay on disk and can be revealed in Classify with Show muted, or unmuted here in bulk.</p>
+          <p>Muted frames stay on disk and can be listed on their own in Classify with Show only muted, or unmuted here in bulk.</p>
           {confirmClear ? (
             <>
               <button

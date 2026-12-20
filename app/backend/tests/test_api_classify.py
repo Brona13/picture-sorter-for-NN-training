@@ -195,14 +195,14 @@ class ClassifyApiTests(ApiTestCase):
         self.assertEqual(r["card"], {"frame": f, "label": None, "golden": None, "deleted": False})
         self.assertIn(f, [i["frame"] for i in self.grid(per_page=96)["items"]])
 
-    def test_muted_frames_hidden_unless_requested(self) -> None:
+    def test_muted_frames_hidden_unless_requested_and_then_alone(self) -> None:
         self.seed_goldens()
         self.refresh()
         m = self.blue[3]
         db.add_dedup_mutes(CAM, FEAT, [(m, labels.frame_hash(CAM, m), 1)])
         self.assertEqual(self.state()["muted_count"], 1)
         self.assertNotIn(m, [i["frame"] for i in self.grid(per_page=96)["items"]])
-        self.assertIn(m, [i["frame"] for i in self.grid(per_page=96, show_muted=True)["items"]])
+        self.assertEqual([i["frame"] for i in self.grid(per_page=96, show_muted=True)["items"]], [m])  # only the muted ones
 
     def test_bulk_label_leaning_never_touches_goldens(self) -> None:
         self.seed_goldens()

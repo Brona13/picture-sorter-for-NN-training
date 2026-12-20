@@ -345,7 +345,7 @@ export default function ClassifyView({ camera, product, focus }: { camera: strin
   const classes = st?.classes ?? [];
   const muteFrames = async (frames: string[]) => {
     const r = await api.classifyMute(camera, feature, frames);
-    setNotice(`Muted ${r.muted} picture${r.muted === 1 ? "" : "s"} in this Classifier.` + (r.skipped_golden ? ` ${r.skipped_golden} golden kept.` : "") + " Show muted brings them back.");
+    setNotice(`Muted ${r.muted} picture${r.muted === 1 ? "" : "s"} in this Classifier.` + (r.skipped_golden ? ` ${r.skipped_golden} golden kept.` : "") + " Show only muted lists them.");
     bump();
   };
   const stepTwoMute = {
@@ -400,7 +400,7 @@ export default function ClassifyView({ camera, product, focus }: { camera: strin
               </label>
               {st.muted_count > 0 && (
                 <label>
-                  <input type="checkbox" checked={showMuted} onChange={(e) => setShowMuted(e.target.checked)} /> Show muted ({st.muted_count} hidden by dedup)
+                  <input type="checkbox" checked={showMuted} onChange={(e) => setShowMuted(e.target.checked)} /> Show only muted ({st.muted_count} hidden by dedup)
                 </label>
               )}
         <div style={{ marginTop: 6 }}>

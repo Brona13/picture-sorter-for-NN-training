@@ -182,10 +182,11 @@ def _build(camera: str, q: GridQuery, *, apply_auto_preview: bool = True) -> Ctx
     results, _, _ = load_scored(camera, q.feature)
     scored = bool(results) and any(r.per_method for r in results)
     visible = results or []
-    if not q.show_muted:
-        muted = db.muted_frames(camera, q.feature)
-        if muted:
-            visible = [r for r in visible if r.frame not in muted]
+    muted = db.muted_frames(camera, q.feature)
+    if q.show_muted:  # "Show muted" lists ONLY the muted pictures, so they can be worked on apart from the others (v1.178.1)
+        visible = [r for r in visible if r.frame in muted]
+    elif muted:
+        visible = [r for r in visible if r.frame not in muted]
     items = cv.filter_and_sort(
         visible, view=q.view, rank_method=rank, order=q.order, scored=scored,
         methods=methods, lab=lab, gold=gold, deleted=deleted, edge_verdicts=edge["verdicts"],
