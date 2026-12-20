@@ -10,7 +10,7 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** The M key of a Dedup box's grids: `is` tells whether a picture is muted now, `toggle` mutes or unmutes it. */
 export interface GridMute {
   is: (frame: string) => boolean;
-  /** Show muted pictures too (dimmed). Off: a muted picture leaves the grid. */
+  /** Show only the muted pictures (dimmed). Off: a muted picture leaves the grid. */
   showMuted?: boolean;
   toggle: (frame: string) => Promise<void>;
 }
@@ -103,8 +103,11 @@ export default function PictureGrid({
   // Muted (or unmuted) here and kept in place, like a deleted card: a sweep that mutes would otherwise pull the cards out from under the pointer.
   const [kept, setKept] = useState<Set<string>>(new Set());
   const hideMuted = !!mute && !mute.showMuted;
+  const onlyMuted = !!mute && !!mute.showMuted;
   const allFrames = frames;
-  frames = hideMuted ? allFrames.filter((f) => !mute!.is(f) || kept.has(f)) : allFrames; // a muted picture leaves the grid unless Show muted is ticked, or it was muted here since the grid was last turned
+  // A muted picture leaves the grid unless Show muted is ticked, or it was muted here since the grid was last turned.
+  // Ticked, the grid lists ONLY the muted pictures (v1.178.2), so they can be worked on apart; one unmuted here stays in place until the grid is turned.
+  frames = hideMuted ? allFrames.filter((f) => !mute!.is(f) || kept.has(f)) : onlyMuted ? allFrames.filter((f) => mute!.is(f) || kept.has(f)) : allFrames;
   const [viewing, setViewing] = useState<string | null>(null);
   // Deleted here and kept in place (a snapshot of the card), and restored from there (kept in place as normal cards).
   const [ghosts, setGhosts] = useState<Map<string, CardData>>(new Map());

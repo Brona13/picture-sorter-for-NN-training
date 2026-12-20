@@ -72,12 +72,14 @@ test("with a mute handler, M on a hovered cluster card calls it and the muted ca
   expect(toggle).toHaveBeenCalledWith("m02.png");
 });
 
-test("with Show muted, a muted cluster card stays, dimmed, and offers Unmute", async () => {
+test("with Show muted, only the muted cluster cards are listed, dimmed, and offer Unmute", async () => {
   const muted = new Set(["m01.png"]);
   renderIt({ mute: { showMuted: true, is: (f: string) => muted.has(f), toggle: vi.fn(async () => undefined) } });
   const card = screen.getByTestId("card-m01.png");
   expect(within(card).getByRole("button", { name: "Unmute frame" })).toBeInTheDocument();
   expect(card).toHaveStyle({ opacity: "0.5" });
+  expect(screen.queryByTestId("card-m02.png")).toBeNull(); // the others are not mixed in
+  expect(screen.getAllByTestId(/^card-/)).toHaveLength(1);
 });
 
 test("without a mute handler M does nothing on a cluster card", async () => {

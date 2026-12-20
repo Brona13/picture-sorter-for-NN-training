@@ -518,13 +518,13 @@ test("the box page has a way back and a Grid / Scatter / Clusters / Outliers swi
   expect(onTool).toHaveBeenCalledWith("clusters", "seal");
 });
 
-test("the Grid lists the box's pictures, hides muted ones until Show muted is ticked", async () => {
+test("the Grid lists the box's pictures, hides muted ones, and Show only muted lists just the muted ones", async () => {
   render(<DedupView camera="camA" box="seal" tool="grid" />);
   const view = await screen.findByTestId("grid-view");
   await waitFor(() => expect(view).toHaveTextContent("2 pictures · 1 muted"));
-  await userEvent.click(screen.getByLabelText("Show muted"));
-  await waitFor(() => expect(view).toHaveTextContent("3 pictures · 1 muted"));
-  expect(view).toHaveTextContent("muted");
+  await userEvent.click(screen.getByLabelText("Show only muted"));
+  await waitFor(() => expect(view).toHaveTextContent("1 picture · 1 muted"));
+  expect(screen.getAllByTestId(/^card-/)).toHaveLength(1); // only the muted one, the others are not listed
 });
 
 test("M on a grid card mutes the picture, and on a muted one takes the mute away", async () => {
@@ -535,7 +535,7 @@ test("M on a grid card mutes the picture, and on a muted one takes the mute away
   fireEvent.keyDown(window, { key: "m" });
   await waitFor(() => expect(calls.find((c) => c.url.endsWith("/dedup/mute-frames"))?.body).toEqual({ feature: "seal", frames: ["a.png"] }));
   expect(screen.getByTestId("card-a.png")).toBeInTheDocument(); // stays in place until the grid is turned
-  await userEvent.click(screen.getByLabelText("Show muted"));
+  await userEvent.click(screen.getByLabelText("Show only muted"));
   fireEvent.mouseLeave(screen.getByTestId("card-a.png")); // the pointer has left the first card
   await userEvent.hover(await screen.findByTestId("card-b.png"));
   fireEvent.keyDown(window, { key: "M" });
@@ -759,7 +759,7 @@ test("Outliers: M on a picture the database already holds as muted unmutes it, w
   dbMuted = ["far.png"];
   const { user, panel } = await scoreOutliers(false);
   expect(screen.queryByTestId("card-far.png")).toBeNull(); // muted pictures leave the list
-  await user.click(within(panel).getByLabelText(/Show muted/));
+  await user.click(within(panel).getByLabelText(/Show only muted/));
   const card = await screen.findByTestId("card-far.png");
   await waitFor(() => expect(card).toHaveStyle({ opacity: "0.5" })); // faded as a muted card, though this page never pressed M on it
   pressM("far.png");

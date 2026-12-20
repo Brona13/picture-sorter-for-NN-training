@@ -397,8 +397,8 @@ export default function DedupView({
             </div>
           )}
           {(active === "grid" || active === "clusters" || active === "outliers" || active === "scatter") && (
-            <label title="Muted pictures leave the grids; tick to see them again, dimmed">
-              <input type="checkbox" checked={showMuted} onChange={(e) => { setShowMuted(e.target.checked); setGridPage(1); }} /> Show muted
+            <label title="Muted pictures leave the grids; tick to list only the muted ones, dimmed, to work on them apart">
+              <input type="checkbox" checked={showMuted} onChange={(e) => { setShowMuted(e.target.checked); setGridPage(1); }} /> Show only muted
             </label>
           )}
           {active === "grid" && (
@@ -621,7 +621,7 @@ export default function DedupView({
       {active === "grid" && !showDeleted && gridData && st && (() => {
         const mutedSet = new Set(gridData.muted);
         const shownFrames = gridData.frames; // PictureGrid drops the muted ones unless Show muted is ticked
-        const shownCount = showMuted ? shownFrames.length : shownFrames.filter((f) => !mutedSet.has(f)).length;
+        const shownCount = shownFrames.filter((f) => mutedSet.has(f) === showMuted).length; // Show muted lists only the muted ones
         const cardOf = (frame: string): CardData => ({
           frame,
           label: gridData.marks[frame]?.label ?? null,
@@ -827,7 +827,7 @@ export default function DedupView({
         <div>
           <hr />
           <h3>Currently muted — {st.muted_count} frame(s)</h3>
-          <p>Muted frames stay on disk and can be listed on their own in Classify with Show only muted, or unmuted here in bulk.</p>
+          <p>Muted frames stay on disk and can be listed on their own in Classify with Show muted, or unmuted here in bulk.</p>
           {confirmClear ? (
             <>
               <button
