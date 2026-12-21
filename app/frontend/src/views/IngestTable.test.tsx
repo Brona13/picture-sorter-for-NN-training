@@ -6,9 +6,11 @@ import IngestTable from "./IngestTable";
 const at = (iso: string) => new Date(iso).getTime() / 1000;
 let calls: { url: string; method: string; body?: any }[];
 let rows: any[];
+let blocked: { blocked: number; in_versions: number; in_builds: number; examples: string[] };
 
 beforeEach(() => {
   calls = [];
+  blocked = { blocked: 0, in_versions: 0, in_builds: 0, examples: [] };
   rows = [
     { frame: "a", width: 1920, height: 1080, created: at("2026-10-20T09:00:00"), removed: false },
     { frame: "b", width: 1920, height: 1080, created: at("2026-10-21T09:00:00"), removed: false },
@@ -21,6 +23,11 @@ beforeEach(() => {
     if (url.endsWith("/ingest/overview")) return new Response(JSON.stringify({ frames: rows }));
     if (url.endsWith("/ingest/remove") || url.endsWith("/ingest/keep-only")) return new Response(JSON.stringify({ removed: 2 }));
     if (url.endsWith("/ingest/bring-back")) return new Response(JSON.stringify({ restored: 1 }));
+    if (url.endsWith("/ingest/delete-files")) {
+      const body = JSON.parse(init?.body as string);
+      const n = body.frames.length;
+      return new Response(JSON.stringify(body.dry_run ? { count: n, ...blocked } : { count: n, deleted: n, failed: [], blocked: 0, in_versions: 0, in_builds: 0, examples: [] }));
+    }
     return new Response("{}", { status: 404 });
   }));
 });
@@ -74,4 +81,76 @@ test("Cancel leaves everything as it is", async () => {
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(calls.some((c) => c.method === "POST")).toBe(false);
+});
+
+const switchOn = async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("switch", { name: /delete the files from disk/i }));
+
+test("the buttons sit in their own column beside the table", async () => {
+  await show();
+  const actions = screen.getByLabelText("Actions on the picked cells");
+  expect(actions).toContainElement(screen.getByRole("button", { name: "Remove picked" }));
+  expect(screen.getByRole("table").closest(".ingest-layout")).toBe(actions.parentElement);
+});
+
+test("with the disk switch on, Remove warns, checks first, and then deletes the files (no soft remove)", async () => {
+  const user = userEvent.setup();
+  const onChanged = await show();
+  await switchOn(user);
+  await user.click(screen.getByRole("button", { name: "Pick size 640 × 480" })); // c is in use, d was already removed
+  await user.click(screen.getByRole("button", { name: "Remove picked" }));
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("Delete 2 picture file(s) from disk?");
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("cannot be undone");
+  expect(calls.filter((c) => c.url.endsWith("/ingest/delete-files")).map((c) => c.body.dry_run)).toEqual([true]); // only the check so far
+  await user.click(screen.getByRole("button", { name: "Delete 2 file(s) from disk" }));
+  await waitFor(() => expect(calls.filter((c) => c.url.endsWith("/ingest/delete-files")).map((c) => c.body)).toEqual([
+    { frames: ["c", "d"], dry_run: true },
+    { frames: ["c", "d"], dry_run: false },
+  ]));
+  expect(calls.some((c) => c.url.endsWith("/ingest/remove"))).toBe(false);
+  expect(onChanged).toHaveBeenCalled();
+  expect((screen.getByRole("switch", { name: /delete the files from disk/i }) as HTMLInputElement).checked).toBe(false); // off again
+});
+
+test("Keep only picked with the switch on deletes the pictures outside the picked cells", async () => {
+  const user = userEvent.setup();
+  await show();
+  await switchOn(user);
+  await user.click(screen.getByRole("button", { name: "Pick day 2026-10-20" }));
+  await user.click(screen.getByRole("button", { name: "Keep only picked" }));
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("Keep 1 picture(s) and delete the other 2 from disk?");
+  await user.click(screen.getByRole("button", { name: "Delete 2 file(s) from disk" }));
+  await waitFor(() => expect(calls.find((c) => c.url.endsWith("/ingest/delete-files") && !c.body.dry_run)?.body.frames).toEqual(["b", "c"]));
+});
+
+test("pictures in a frozen version block the deletion and the button stays off", async () => {
+  const user = userEvent.setup();
+  blocked = { blocked: 1, in_versions: 1, in_builds: 0, examples: ["c"] };
+  await show();
+  await switchOn(user);
+  await user.click(screen.getByRole("button", { name: "Pick everything" }));
+  await user.click(screen.getByRole("button", { name: "Remove picked" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("1 of these picture(s) are in a frozen version or a model build");
+  expect(screen.getByRole("button", { name: /Delete \d+ file\(s\) from disk/ })).toBeDisabled();
+});
+
+test("Bring back ignores the disk switch", async () => {
+  const user = userEvent.setup();
+  await show();
+  await switchOn(user);
+  await user.click(screen.getByRole("button", { name: "Pick day 2026-10-21" }));
+  await user.click(screen.getByRole("button", { name: "Bring back picked" }));
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("Bring back 1 removed picture(s)?");
+  expect(calls.some((c) => c.url.endsWith("/ingest/delete-files"))).toBe(false);
+});
+
+test("it is a plain table with the app's look: header cells, right-aligned counts, the picked cell marked", async () => {
+  const user = userEvent.setup();
+  await show();
+  const table = screen.getByRole("table", { name: "Pictures by size and day" });
+  expect(table.querySelectorAll("thead th").length).toBe(3); // All + two days
+  const cell = screen.getByRole("button", { name: "1920 × 1080 on 2026-10-20: 1 in use" }).closest("td")!;
+  expect(cell).toHaveClass("num");
+  expect(cell).not.toHaveClass("picked");
+  await user.click(screen.getByRole("button", { name: "1920 × 1080 on 2026-10-20: 1 in use" }));
+  expect(cell).toHaveClass("picked");
 });

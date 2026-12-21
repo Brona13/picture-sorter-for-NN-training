@@ -141,6 +141,7 @@ export default function IngestView({ camera, onBack }: Props) {
       <div className="ingest-add">
         <form onSubmit={onUpload} className="ingest-box">
           <h4>Upload files</h4>
+          <p className="muted ingest-what">Pictures from your browser: a few at a time, chosen or dropped here.</p>
           <label>
             Drop or browse images{" "}
             <input type="file" multiple accept={ACCEPT} disabled={running} onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
@@ -151,6 +152,7 @@ export default function IngestView({ camera, onBack }: Props) {
         </form>
         <form onSubmit={onFolder} className="ingest-box">
           <h4>Import a folder</h4>
+          <p className="muted ingest-what">Every picture in one folder on this computer, in one go. The way to bring in many pictures.</p>
           <label>
             Folder path on this computer <input value={folder} onChange={(e) => setFolder(e.target.value)} />
           </label>
@@ -211,6 +213,7 @@ export default function IngestView({ camera, onBack }: Props) {
       <p className="muted">
         Pictures by size (rows) and by the day they came in (columns). Pick what you want to work on and keep only that, or remove what you do not.
         A removed picture is hidden in every module; its file, labels and goldens stay and you can bring it back here.
+        To erase pictures for good, switch on <em>Also delete the files from disk</em> next to the buttons.
       </p>
       <IngestTable camera={camera} revision={tableRevision} onChanged={refreshCount} />
 

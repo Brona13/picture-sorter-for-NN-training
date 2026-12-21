@@ -131,6 +131,51 @@ def keep_only(camera: str, body: FramesBody) -> dict:
     return {"removed": n}
 
 
+class DeleteFilesBody(BaseModel):
+    frames: list[str]
+    dry_run: bool = False
+
+
+@router.post("/cameras/{camera}/ingest/delete-files")
+def delete_files(camera: str, body: DeleteFilesBody) -> dict:
+    """Delete these pictures from disk, for good: the file in the camera's own folder (the folder a picture was imported
+    from is never touched) and everything the camera stored about it (labels, goldens, mutes, ...). Not undoable.
+
+    Refused as a whole (409) while any of them is in a version or a model build that still exists; ``dry_run`` only
+    says what would happen, so the page can show it before the user confirms."""
+    require_camera(camera)
+    frames = list(dict.fromkeys(_known(camera, body.frames)))
+    blocked = db.frames_in_use_elsewhere(camera, frames)
+    n_blocked = len(set(blocked["versions"]) | set(blocked["builds"]))
+    info = {
+        "count": len(frames),
+        "blocked": n_blocked,
+        "in_versions": len(blocked["versions"]),
+        "in_builds": len(blocked["builds"]),
+        "examples": sorted(set(blocked["versions"]) | set(blocked["builds"]))[:5],
+    }
+    if body.dry_run:
+        return info
+    if n_blocked:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{n_blocked} of these picture(s) are in a frozen version or a model build ({', '.join(info['examples'])}"
+            f"{', ...' if n_blocked > len(info['examples']) else ''}). Nothing was deleted.",
+        )
+    folder = datamodel.unsorted_dir(camera)
+    failed: list[str] = []
+    gone: list[str] = []
+    for f in frames:
+        try:
+            (folder / f).unlink(missing_ok=True)
+            gone.append(f)
+        except OSError as e:
+            failed.append(f"{f}: {e.strerror or e}")
+    rows = db.purge_frames(camera, gone)
+    _changed(camera, gone)
+    return {**info, "deleted": len(gone), "failed": failed, "rows": rows}
+
+
 @router.post("/cameras/{camera}/ingest/bring-back")
 def bring_back(camera: str, body: FramesBody) -> dict:
     require_camera(camera)

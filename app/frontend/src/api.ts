@@ -227,6 +227,17 @@ export interface IngestedFrame {
 }
 
 /** A picture as the Ingest table sees it: its size (0 × 0 = unreadable), when it came in, and whether it was removed at Ingest. */
+/** What deleting pictures from disk did (or, for a dry run, would do). ``blocked`` pictures are in a frozen version or a model build. */
+export interface IngestDiskDelete {
+  count: number;
+  blocked: number;
+  in_versions: number;
+  in_builds: number;
+  examples: string[];
+  deleted?: number;
+  failed?: string[];
+}
+
 export interface IngestOverviewFrame {
   frame: string;
   created: number;
@@ -1895,6 +1906,9 @@ export const api = {
     request<{ removed: number }>(`/cameras/${encodeURIComponent(camera)}/ingest/keep-only`, send("POST", { frames })),
   ingestBringBack: (camera: string, frames: string[]) =>
     request<{ restored: number }>(`/cameras/${encodeURIComponent(camera)}/ingest/bring-back`, send("POST", { frames })),
+  /** Delete pictures from disk for good (the camera's own copy, with labels, goldens and mutes). ``dryRun`` only checks. */
+  ingestDeleteFiles: (camera: string, frames: string[], dryRun = false) =>
+    request<IngestDiskDelete>(`/cameras/${encodeURIComponent(camera)}/ingest/delete-files`, send("POST", { frames, dry_run: dryRun })),
   ingestedFrames: (camera: string) =>
     request<{ frames: IngestedFrame[] }>(`/cameras/${encodeURIComponent(camera)}/ingest/frames`),
   importFolder: (camera: string, path: string) =>

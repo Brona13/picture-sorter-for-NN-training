@@ -1016,6 +1016,91 @@ def set_frames_removed(camera: str, frames: list[str], removed: bool) -> int:
         con.close()
 
 
+def frames_in_use_elsewhere(camera: str, frames: list[str]) -> dict[str, list[str]]:
+    """Which of these pictures a saved result still depends on, so they must not be deleted from disk.
+
+    ``versions``: pictures in a version (a Freeze or a step-2 freeze) that has not been deleted. ``builds``: pictures
+    that went into a model build, found by picture content. Both lists hold file names, in the order given."""
+    if not frames:
+        return {"versions": [], "builds": []}
+    con = connect()
+    try:
+        in_version: set[str] = set()
+        in_build: set[str] = set()
+        for i in range(0, len(frames), 500):
+            chunk = frames[i : i + 500]
+            marks = ",".join("?" for _ in chunk)
+            in_version.update(
+                r[0]
+                for r in con.execute(
+                    f"SELECT DISTINCT i.frame FROM version_items i JOIN versions v ON v.id=i.version_id "
+                    f"WHERE v.camera=? AND v.deleted IS NULL AND i.frame IN ({marks})",
+                    (camera, *chunk),
+                )
+            )
+            in_build.update(
+                r[0]
+                for r in con.execute(
+                    f"SELECT DISTINCT f.filename FROM frames f JOIN model_build_items b ON b.hash=f.hash AND b.source_camera=? "
+                    f"WHERE f.camera=? AND f.filename IN ({marks})",
+                    (camera, camera, *chunk),
+                )
+            )
+        return {"versions": [f for f in frames if f in in_version], "builds": [f for f in frames if f in in_build]}
+    finally:
+        con.close()
+
+
+def purge_frames(camera: str, frames: list[str]) -> dict[str, int]:
+    """Forget these pictures completely, in one transaction: the catalog row and every label, golden, mute, bin entry,
+    verdict decision and detection of the camera that belongs to them (a Classifier sample ``<file>#<n>`` counts as the
+    file's), and the cached vectors of a picture no camera has any more. The files are deleted by the caller."""
+    if not frames:
+        return {}
+    con = connect()
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        removed: dict[str, int] = {}
+        hashes: set[str] = set()
+        for i in range(0, len(frames), 500):
+            chunk = frames[i : i + 500]
+            marks = ",".join("?" for _ in chunk)
+            hashes.update(r[0] for r in con.execute(f"SELECT hash FROM frames WHERE camera=? AND filename IN ({marks})", (camera, *chunk)))
+        for table in _camera_tables(con):
+            cols = {c["name"] for c in con.execute(f"PRAGMA table_info({table})")}
+            if table == "frames":
+                col = "filename"
+            elif "frame" in cols:
+                col = "frame"
+            else:
+                continue
+            n = 0
+            for f in frames:
+                # "name#3" is a sample of the file "name"; compared by prefix, as "_" in a file name would be a LIKE wildcard
+                n += con.execute(
+                    f"DELETE FROM {table} WHERE camera=? AND ({col}=? OR substr({col},1,?)=?)", (camera, f, len(f) + 1, f + "#")
+                ).rowcount
+            if n:
+                removed[table] = n
+        if "detections" in {r["name"] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}:
+            n = sum(con.execute("DELETE FROM detections WHERE camera=? AND hash=?", (camera, h)).rowcount for h in hashes)
+            if n:
+                removed["detections"] = n
+        gone = [h for h in hashes if not con.execute("SELECT 1 FROM frames WHERE hash=? LIMIT 1", (h,)).fetchone()]
+        n = 0
+        for h in gone:  # a cached vector is keyed by the picture hash, optionally followed by "@dx,dy" (an anchored mask)
+            n += con.execute("DELETE FROM score_cache WHERE hash=? OR substr(hash,1,?)=?", (h, len(h) + 1, h + "@")).rowcount
+        if n:
+            removed["score_cache"] = n
+        con.commit()
+        return removed
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
 def set_frame_sizes(camera: str, sizes: dict[str, tuple[int, int]]) -> None:
     con = connect()
     try:

@@ -328,6 +328,13 @@ button[aria-pressed="true"] { background: var(--info-bg); color: var(--info-fg);
 .ingest-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; max-width: 900px; }
 .ingest-box { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .ingest-box h4 { margin: 0; }
+.ingest-box .ingest-what { margin: 0; font-size: 12px; }
+.ingest-layout { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.ingest-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 200px; max-width: 260px; }
+.ingest-table .ingest-actions button { width: auto; font-size: 12px; padding: 2px 10px; }
+.ingest-disk { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.ingest-disk.on { color: var(--danger-fg); font-weight: 600; }
+.ingest-disk-hint { font-size: 11px; color: var(--danger-fg); }
 .ingest-page h3 { margin: 18px 0 6px; }
 .chain-node-target { color: var(--fg); }
 /* Magnetic anchor points: a large invisible hit area around each dot, and the dot that will take the arrow grows. */
@@ -392,11 +399,12 @@ button[aria-pressed="true"] { background: var(--info-bg); color: var(--info-fg);
 .chain-evaluation { display: block; margin-top: 8px; }
 
 /* Ingest table: sizes by days (v1.96.0). */
-.ingest-table table { border-collapse: collapse; }
-.ingest-table th, .ingest-table td { border: 1px solid var(--border); padding: 2px 4px; text-align: center; }
-.ingest-table th[scope="row"] { text-align: left; }
-.ingest-table button { width: 100%; }
-.ingest-cell.picked { background: color-mix(in srgb, var(--accent, #1a73e8) 25%, var(--panel)); border-color: var(--accent, #1a73e8); }
+/* The Ingest table takes the app's table look (th/td above); only the pick buttons are its own */
+.ingest-table td.num, .ingest-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.ingest-table td.picked { background: color-mix(in srgb, var(--accent, #1a73e8) 25%, var(--panel)); }
+.ingest-table button.pick, .ingest-table button.ingest-cell { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; }
+.ingest-table button.pick:hover, .ingest-table button.ingest-cell:hover { text-decoration: underline; }
+.ingest-table button.ingest-cell { width: 100%; }
 
 /* Log page: a button that reads as text */
 .log-table button.link { background: none; border: none; padding: 2px 0; color: inherit; cursor: pointer; text-decoration: underline dotted; font: inherit; }

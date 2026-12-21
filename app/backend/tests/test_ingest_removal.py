@@ -53,3 +53,73 @@ class IngestRemovalTests(ApiTestCase):
         rows = {r["frame"]: r for r in db.frame_rows(CAM)}
         self.assertIsNotNone(rows[self.frames[1]]["removed"])
         self.assertTrue(rows[self.frames[0]]["width"])
+
+
+class IngestDeleteFromDiskTests(ApiTestCase):
+    """Delete from disk (v1.179.0): the app's copy goes for good, with everything stored about it; a frozen picture is refused."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.frames = write_frames(CAM, 4)
+        datamodel.save_rois(CAM, [ROI("seal", 0, 0, 1, 1)])
+        for f in self.frames:
+            labels.set_label(CAM, "seal", f, "OK")
+        labels.mark_golden(CAM, "seal", self.frames[0], "OK")
+        self.base = f"/api/cameras/{CAM}/ingest"
+
+    def test_the_file_and_everything_stored_about_it_go(self) -> None:
+        gone, kept = self.frames[0], self.frames[1]
+        r = self.client.post(f"{self.base}/delete-files", json={"frames": [gone]})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual((r.json()["deleted"], r.json()["failed"]), (1, []))
+        self.assertFalse((datamodel.unsorted_dir(CAM) / gone).exists())
+        self.assertTrue((datamodel.unsorted_dir(CAM) / kept).exists())
+        self.assertNotIn(gone, [x["frame"] for x in db.frame_rows(CAM)])
+        self.assertNotIn(gone, labels.current_labels(CAM, "seal"))
+        self.assertNotIn(gone, labels.current_goldens(CAM, "seal").get("OK", []))
+        self.assertEqual(labels.current_labels(CAM, "seal")[kept], "OK")
+
+    def test_a_removed_picture_can_be_deleted_from_disk_too(self) -> None:
+        gone = self.frames[2]
+        self.client.post(f"{self.base}/remove", json={"frames": [gone]})
+        self.assertEqual(self.client.post(f"{self.base}/delete-files", json={"frames": [gone]}).json()["deleted"], 1)
+        self.assertFalse((datamodel.unsorted_dir(CAM) / gone).exists())
+        self.assertNotIn(gone, [x["frame"] for x in db.frame_rows(CAM)])
+
+    def test_a_dry_run_changes_nothing(self) -> None:
+        r = self.client.post(f"{self.base}/delete-files", json={"frames": self.frames[:2], "dry_run": True})
+        self.assertEqual((r.json()["count"], r.json()["blocked"]), (2, 0))
+        self.assertTrue(all((datamodel.unsorted_dir(CAM) / f).exists() for f in self.frames))
+        self.assertEqual(len(db.frame_rows(CAM)), 4)
+
+    def test_a_picture_in_a_version_is_refused_and_nothing_is_deleted(self) -> None:
+        import versions  # noqa: PLC0415
+
+        versions.freeze(CAM, "seal", "v")
+        in_version = set(x["frame"] for x in self._version_items())
+        self.assertTrue(in_version)
+        pick = [next(iter(in_version)), *[f for f in self.frames if f not in in_version][:1]]
+        dry = self.client.post(f"{self.base}/delete-files", json={"frames": pick, "dry_run": True}).json()
+        self.assertEqual(dry["blocked"], 1)
+        r = self.client.post(f"{self.base}/delete-files", json={"frames": pick})
+        self.assertEqual(r.status_code, 409, r.text)
+        self.assertIn("Nothing was deleted", r.text)
+        self.assertTrue(all((datamodel.unsorted_dir(CAM) / f).exists() for f in pick))
+        self.assertEqual(len(db.frame_rows(CAM)), 4)
+
+    def _version_items(self) -> list[dict]:
+        con = db.connect()
+        try:
+            return [dict(r) for r in con.execute("SELECT i.frame FROM version_items i JOIN versions v ON v.id=i.version_id WHERE v.camera=?", (CAM,))]
+        finally:
+            con.close()
+
+    def test_an_unknown_picture_is_a_404_and_the_same_picture_can_be_ingested_again(self) -> None:
+        self.assertEqual(self.client.post(f"{self.base}/delete-files", json={"frames": ["nope.png"]}).status_code, 404)
+        gone = self.frames[3]
+        path = datamodel.unsorted_dir(CAM) / gone
+        data = path.read_bytes()
+        self.client.post(f"{self.base}/delete-files", json={"frames": [gone]})
+        path.write_bytes(data)  # the same content again: with its row gone, the catalog takes it as new
+        ingest.rebuild_index(CAM)
+        self.assertIn(gone, [x["frame"] for x in db.frame_rows(CAM)])
