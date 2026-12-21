@@ -5,6 +5,7 @@ import { blockedMessage, erase, eraseNote, KEPT } from "../ingestErase";
 import { allKeys, buildMatrix, cellKey, columnKeys, effects, rowKeys, toggleGroup } from "../ingestTable";
 import LineConfirm from "../chain/LineConfirm";
 import DataTable from "../DataTable";
+import { PanelPortal, PanelSection } from "../SidePanel";
 import MessageBar from "../MessageBar";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -14,15 +15,28 @@ type Action = "remove" | "keep" | "back";
 /**
  * Pictures by size (rows) and day they came in (columns). Cells, rows, columns or the whole table are picked, then the
  * pictures are removed, kept alone (every other picture is removed) or brought back. A removed picture is hidden in every
- * module, the bin included; its file, labels and goldens stay, so bringing it back is lossless. With the *delete from disk*
- * switch on, Remove and Keep only erase the files for good instead (after a check and a warning).
+ * module, the bin included; its file, labels and goldens stay, so bringing it back is lossless. With the page's *delete from
+ * the project folder* switch on, Remove and Keep only erase the files for good instead (after a check and a warning). The buttons
+ * are in the options panel (`PanelPortal`), the table stays in the page.
  */
-export default function IngestTable({ camera, revision, onChanged }: { camera: string; revision: number; onChanged: () => void }) {
+export default function IngestTable({
+  camera,
+  revision,
+  onChanged,
+  fromDisk,
+  onFromDisk,
+}: {
+  camera: string;
+  revision: number;
+  onChanged: () => void;
+  /** The page's one "also delete the files from the project folder" switch: Remove and Keep only erase for good while it is on. */
+  fromDisk: boolean;
+  onFromDisk: (on: boolean) => void;
+}) {
   const [frames, setFrames] = useState<IngestOverviewFrame[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState<Action | null>(null);
-  const [fromDisk, setFromDisk] = useState(false);
-    const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -32,7 +46,6 @@ export default function IngestTable({ camera, revision, onChanged }: { camera: s
     setFrames(null);
     setSelected(new Set());
     setPending(null);
-    setFromDisk(false);
     setNotice(null);
     load();
   }, [camera, revision, load]);
@@ -84,7 +97,7 @@ export default function IngestTable({ camera, revision, onChanged }: { camera: s
       }
       setError(null);
       setSelected(new Set());
-      setFromDisk(false);
+      onFromDisk(false);
       load();
       onChanged();
     } catch (e) {
@@ -115,7 +128,6 @@ export default function IngestTable({ camera, revision, onChanged }: { camera: s
     <div className="ingest-table" data-testid="ingest-table">
       <MessageBar kind="error" text={error} onClose={() => setError(null)} />
       <MessageBar kind="info" text={notice} onClose={() => setNotice(null)} />
-      <div className="ingest-layout">
       <DataTable<string>
         label="Pictures by size and day"
         rows={matrix.sizes}
@@ -165,24 +177,29 @@ export default function IngestTable({ camera, revision, onChanged }: { camera: s
           })),
         ]}
       />
-      <div className="ingest-actions" aria-label="Actions on the picked cells">
-        <span className="muted">{picked ? `${selected.size} cell(s) picked` : "Pick cells, a size row or a day column."}</span>
-        <button type="button" disabled={!canRemove} onClick={() => void ask("remove")}>
-          Remove picked
-        </button>
-        <button type="button" disabled={!canKeep} onClick={() => void ask("keep")}>
-          Keep only picked
-        </button>
-        <button type="button" disabled={!picked || fx.bringBack.length === 0} onClick={() => void ask("back")}>
-          Bring back picked
-        </button>
-        {picked && <button type="button" onClick={() => setSelected(new Set())}>Clear</button>}
-        <label className={fromDisk ? "ingest-disk on" : "ingest-disk"}>
-          <input type="checkbox" role="switch" checked={fromDisk} onChange={(e) => setFromDisk(e.target.checked)} /> Also delete the files from disk
-        </label>
-        {fromDisk && <span className="ingest-disk-hint">Remove and Keep only erase the pictures for good. Cannot be undone.</span>}
-      </div>
-      </div>
+      <PanelPortal>
+        <PanelSection
+          title="Picked in the table"
+          testId="ingest-table-actions"
+          info="Pick sizes (rows), days (columns) or single cells in the table. Remove hides the pictures in every module; Keep only hides all the others; Bring back undoes a removal. The switch above decides whether Remove and Keep only erase the files instead."
+        >
+          <span className="muted">{picked ? `${selected.size} cell(s) picked` : "Pick cells, a size row or a day column."}</span>
+          <div className="ingest-actions" aria-label="Actions on the picked cells">
+            <button type="button" disabled={!canRemove} onClick={() => void ask("remove")}>
+              Remove picked
+            </button>
+            <button type="button" disabled={!canKeep} onClick={() => void ask("keep")}>
+              Keep only picked
+            </button>
+            <button type="button" disabled={!picked || fx.bringBack.length === 0} onClick={() => void ask("back")}>
+              Bring back picked
+            </button>
+            <button type="button" disabled={!picked} onClick={() => setSelected(new Set())}>
+              Clear
+            </button>
+          </div>
+        </PanelSection>
+      </PanelPortal>
       {pending && (
         <LineConfirm
           label="Confirm"

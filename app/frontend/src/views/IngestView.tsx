@@ -4,6 +4,8 @@ import { daysOf, inPeriod, Period, timeOf } from "../ingestDays";
 import IngestTable from "./IngestTable";
 import LineConfirm from "../chain/LineConfirm";
 import FileName from "../FileName";
+import InfoTip from "../InfoTip";
+import SidePanel, { PanelPortal, PanelSection } from "../SidePanel";
 import { blockedMessage, erase, eraseNote } from "../ingestErase";
 import ValueGrid from "./ValueGrid";
 import { useJob } from "../useJob";
@@ -172,7 +174,23 @@ export default function IngestView({ camera, onBack }: Props) {
   const share = overallShare(p);
   const latest = pictures && pictures.length ? timeOf(Math.max(...pictures.map((f) => f.created))) : null;
 
+  const panel = (
+    <PanelSection
+      title="Delete pictures"
+      testId="ingest-delete"
+      info="Take pictures out of the project (every module stops seeing them; Bring back undoes it), or with this switch on erase their files from this camera's folder for good. Your original folder is never touched."
+    >
+      <label className={fromFolder ? "flow-check ingest-disk on" : "flow-check ingest-disk"}>
+        <input type="checkbox" role="switch" checked={fromFolder} onChange={(e) => setFromFolder(e.target.checked)} /> Also delete the files from the project folder
+      </label>
+      <span className={fromFolder ? "ingest-disk-hint" : "muted"}>
+        {fromFolder ? "Remove, Keep only and Apply erase the files for good. Cannot be undone." : "Remove, Keep only and Apply only take the pictures out of the project."}
+      </span>
+    </PanelSection>
+  );
+
   return (
+    <SidePanel panel={panel}>
     <section className="ingest-page">
       <h2>Ingest — {camera}</h2>
       {onBack && (
@@ -259,12 +277,15 @@ export default function IngestView({ camera, onBack }: Props) {
         </div>
       )}
 
-      <h3>2 · Sizes and days: keep or remove</h3>
-      <p className="muted ingest-what">
-        Pick sizes (rows), days (columns) or single cells, then remove them, keep only them, or bring them back. A removed picture is hidden in every module and can
-        be brought back. To erase pictures for good, switch on <em>Also delete the files from disk</em>.
-      </p>
-      <IngestTable camera={camera} revision={tableRevision} onChanged={refreshCount} />
+      <h3>
+        2 · Sizes and days: keep or remove
+        <InfoTip label="Sizes and days">
+          Pictures by size (rows) and by the day they came in (columns). Pick sizes, days or single cells, then use the buttons in the options panel: Remove,
+          Keep only, or Bring back. A removed picture is hidden in every module and can be brought back. To erase pictures for good, switch on
+          "Also delete the files from the project folder" in the panel first.
+        </InfoTip>
+      </h3>
+      <IngestTable camera={camera} revision={tableRevision} onChanged={refreshCount} fromDisk={fromFolder} onFromDisk={setFromFolder} />
 
       <h3>3 · Ingested pictures</h3>
       {pictures === null ? (
@@ -296,23 +317,27 @@ export default function IngestView({ camera, onBack }: Props) {
             </label>
             <span className="muted">{shown.length} picture{shown.length === 1 ? "" : "s"}</span>
           </div>
-          <div className="ingest-marks" role="group" aria-label="Pictures marked for deletion">
-            <span>
-              <strong>{marked.size}</strong> marked for deletion <span className="muted">(hover a picture and press Delete, or hold Delete and sweep)</span>
-            </span>
-            <label title="Take the marked pictures out of the project: every module stops seeing them; Bring back undoes it">
-              <input type="checkbox" checked disabled={fromFolder} readOnly /> Delete from the project
-            </label>
-            <label title="Also erase the files in this camera's folder, for good. Your original folder is not touched.">
-              <input type="checkbox" role="switch" checked={fromFolder} onChange={(e) => setFromFolder(e.target.checked)} /> and from the project folder
-            </label>
-            <button type="button" disabled={marked.size === 0} onClick={() => void askApply()}>
-              Apply
-            </button>
-            <button type="button" disabled={marked.size === 0} onClick={() => setMarked(new Set())}>
-              Clear marks
-            </button>
-          </div>
+          <PanelPortal>
+            <PanelSection
+              title="Marked for deletion"
+              testId="ingest-marks"
+              info="Hover a picture and press Delete to mark it, press Delete again to unmark it, or hold Delete and sweep over several. Nothing is deleted until you press Apply."
+            >
+              <div role="group" aria-label="Pictures marked for deletion">
+                <span>
+                  <strong>{marked.size}</strong> marked for deletion
+                </span>
+                <div className="ingest-actions">
+                  <button type="button" disabled={marked.size === 0} onClick={() => void askApply()}>
+                    Apply
+                  </button>
+                  <button type="button" disabled={marked.size === 0} onClick={() => setMarked(new Set())}>
+                    Clear marks
+                  </button>
+                </div>
+              </div>
+            </PanelSection>
+          </PanelPortal>
           <ValueGrid
             camera={camera}
             rows={shown.map((f) => ({ frame: f.frame, value: null, name: f.name, created: f.created }))}
@@ -354,5 +379,6 @@ export default function IngestView({ camera, onBack }: Props) {
         </button>
       </details>
     </section>
+    </SidePanel>
   );
 }

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -33,9 +34,22 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+// The page owns the one "also delete the files" switch and gives its state to the table.
+function Harness({ onChanged }: { onChanged: () => void }) {
+  const [disk, setDisk] = useState(false);
+  return (
+    <>
+      <label>
+        <input type="checkbox" role="switch" checked={disk} onChange={(e) => setDisk(e.target.checked)} /> Also delete the files from the project folder
+      </label>
+      <IngestTable camera="camA" revision={0} onChanged={onChanged} fromDisk={disk} onFromDisk={setDisk} />
+    </>
+  );
+}
+
 const show = async () => {
   const onChanged = vi.fn();
-  render(<IngestTable camera="camA" revision={0} onChanged={onChanged} />);
+  render(<Harness onChanged={onChanged} />);
   await screen.findByTestId("ingest-table");
   return onChanged;
 };
@@ -83,13 +97,13 @@ test("Cancel leaves everything as it is", async () => {
   expect(calls.some((c) => c.method === "POST")).toBe(false);
 });
 
-const switchOn = async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("switch", { name: /delete the files from disk/i }));
+const switchOn = async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("switch", { name: /delete the files from the project folder/i }));
 
-test("the buttons sit in their own column beside the table", async () => {
+test("the buttons are a section of their own (the options panel on the page), not part of the table", async () => {
   await show();
-  const actions = screen.getByLabelText("Actions on the picked cells");
+  const actions = screen.getByTestId("ingest-table-actions");
   expect(actions).toContainElement(screen.getByRole("button", { name: "Remove picked" }));
-  expect(screen.getByRole("table").closest(".ingest-layout")).toBe(actions.parentElement);
+  expect(actions).not.toContainElement(screen.getByRole("table", { name: "Pictures by size and day" }));
 });
 
 test("with the disk switch on, Remove warns, checks first, and then deletes the files (no soft remove)", async () => {
@@ -108,7 +122,7 @@ test("with the disk switch on, Remove warns, checks first, and then deletes the 
   ]));
   expect(calls.some((c) => c.url.endsWith("/ingest/remove"))).toBe(false);
   expect(onChanged).toHaveBeenCalled();
-  expect((screen.getByRole("switch", { name: /delete the files from disk/i }) as HTMLInputElement).checked).toBe(false); // off again
+  expect((screen.getByRole("switch", { name: /delete the files from the project folder/i }) as HTMLInputElement).checked).toBe(false); // off again
 });
 
 test("Keep only picked with the switch on deletes the pictures outside the picked cells", async () => {

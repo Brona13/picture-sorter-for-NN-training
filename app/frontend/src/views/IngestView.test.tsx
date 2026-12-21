@@ -177,7 +177,7 @@ test("with 'and from the project folder' Apply checks, warns that it is for good
   render(<IngestView camera="camA" />);
   const cards = await screen.findAllByTestId(/^card-/);
   await userEvent.click(within(cards[0]).getByRole("button", { name: "Delete frame" }));
-  await userEvent.click(screen.getByRole("switch", { name: /and from the project folder/ }));
+  await userEvent.click(screen.getByRole("switch", { name: /delete the files from the project folder/ }));
   await userEvent.click(screen.getByRole("button", { name: "Apply" }));
   expect(await screen.findByRole("alertdialog")).toHaveTextContent("Delete 1 picture file(s) from disk?");
   expect(screen.getByRole("alertdialog")).toHaveTextContent("cannot be undone");
@@ -193,7 +193,7 @@ test("pictures in a frozen version cannot be erased: an error, no dialog", async
   render(<IngestView camera="camA" />);
   const cards = await screen.findAllByTestId(/^card-/);
   await userEvent.click(within(cards[0]).getByRole("button", { name: "Delete frame" }));
-  await userEvent.click(screen.getByRole("switch", { name: /and from the project folder/ }));
+  await userEvent.click(screen.getByRole("switch", { name: /delete the files from the project folder/ }));
   await userEvent.click(screen.getByRole("button", { name: "Apply" }));
   expect(await screen.findByText(/in a frozen version or a model build/)).toBeInTheDocument();
   expect(screen.queryByRole("alertdialog")).toBeNull();
