@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { PipelineInfo } from "./api";
-import PipelineChips, { LabelProgress } from "./PipelineChips";
+import PipelineChips from "./PipelineChips";
 
 const stage = (id: string, label: string, view: string, status: PipelineInfo["stages"][number]["status"], optional = false, detail = "") => ({ id, label, view, status, optional, detail });
 
@@ -43,17 +43,4 @@ test("the stages of the page being shown are marked as the current step", () => 
   render(<PipelineChips pipeline={pipeline} current="classify" onOpen={() => undefined} />);
   const current = screen.getAllByRole("button").filter((b) => b.getAttribute("aria-current") === "step");
   expect(current.map((b) => b.getAttribute("data-testid"))).toEqual(["stage-labeled", "stage-goldens", "stage-scored"]);
-});
-
-test("the label progress shows the share of frames and caps at the whole", () => {
-  const { rerender } = render(<LabelProgress pipeline={pipeline} />);
-  const bar = screen.getByRole("progressbar", { name: "Labeled frames" });
-  expect(bar).toHaveAttribute("aria-valuenow", "10");
-  expect(bar).toHaveAttribute("aria-valuemax", "40");
-  expect(bar.firstElementChild).toHaveStyle({ width: "25%" });
-  expect(screen.getByText("10 of 40 frames labeled")).toBeInTheDocument();
-  rerender(<LabelProgress pipeline={{ ...pipeline, labeled: 50 }} />);
-  expect(screen.getByRole("progressbar").firstElementChild).toHaveStyle({ width: "100%" });
-  rerender(<LabelProgress pipeline={{ ...pipeline, frames: 0, labeled: 0 }} />);
-  expect(screen.getByRole("progressbar").firstElementChild).toHaveStyle({ width: "0%" });
 });

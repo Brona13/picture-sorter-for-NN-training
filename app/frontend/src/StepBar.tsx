@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, DATA_CHANGED, PipelineInfo } from "./api";
-import PipelineChips, { LabelProgress } from "./PipelineChips";
+import PipelineChips from "./PipelineChips";
 
 /** Pages that work on one ROI, so the step bar belongs on them. */
 const FEATURE_PAGES = new Set(["roi", "detector", "edge-angle", "dedup", "classify", "augmentation", "versions"]);
@@ -53,7 +53,6 @@ export default function StepBar({ camera, feature }: { camera: string; feature: 
         <strong style={{ fontSize: 12 }}>{feature}</strong>
         <PipelineChips pipeline={info} current={page} size="small" onOpen={(stage) => navigate(`/${stage.view}`)} />
       </div>
-      <LabelProgress pipeline={info} />
     </nav>
   );
 }

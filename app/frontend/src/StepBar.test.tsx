@@ -51,7 +51,8 @@ test("on a page that works on one ROI it shows that ROI's stages with the curren
   expect(screen.getByTestId("stage-labeled")).toHaveAttribute("aria-current", "step");
   expect(screen.getByTestId("stage-version")).not.toHaveAttribute("aria-current");
   expect(calls).toEqual(["/api/cameras/camA/pipeline?feature=seal"]);
-  expect(screen.getByText("2 of 8 frames labeled")).toBeInTheDocument();
+  expect(screen.getByTestId("stage-labeled")).toHaveAttribute("title", expect.stringContaining("2 of 8"));
+  expect(screen.queryByRole("progressbar")).toBeNull();
 });
 
 test("clicking a stage goes to the page that does it", async () => {
@@ -101,10 +102,10 @@ test("labeling something refreshes the counts without a page change", async () =
     }),
   );
   renderAt("/dedup");
-  expect(await screen.findByText(/2 of 8/)).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByTestId("stage-labeled")).toHaveAttribute("title", expect.stringContaining("2 of 8")));
   const { api } = await import("./api");
   await api.setLabel("camA", "seal", "a.png", "OK");
-  expect(await screen.findByText(/9 of 8/)).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByTestId("stage-labeled")).toHaveAttribute("title", expect.stringContaining("9 of 8")));
 });
 
 test("plain reads do not trigger a refresh", async () => {

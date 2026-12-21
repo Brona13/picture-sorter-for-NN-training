@@ -58,23 +58,3 @@ export default function PipelineChips({
     </ol>
   );
 }
-
-/** Labeled frames as a share of the ROI's frames. */
-export function LabelProgress({ pipeline }: { pipeline: PipelineInfo }) {
-  const share = pipeline.frames > 0 ? Math.min(1, pipeline.labeled / pipeline.frames) : 0;
-  return (
-    <div style={{ fontSize: 11, margin: "4px 0" }}>
-      <div
-        role="progressbar"
-        aria-label="Labeled frames"
-        aria-valuemin={0}
-        aria-valuemax={pipeline.frames}
-        aria-valuenow={pipeline.labeled}
-        style={{ height: 6, background: "var(--border)", borderRadius: 3, overflow: "hidden" }}
-      >
-        <div style={{ width: `${share * 100}%`, height: "100%", background: "var(--accent)" }} />
-      </div>
-      {pipeline.labeled} of {pipeline.frames} frames labeled
-    </div>
-  );
-}
