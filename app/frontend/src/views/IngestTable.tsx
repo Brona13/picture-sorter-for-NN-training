@@ -25,6 +25,7 @@ export default function IngestTable({
   onChanged,
   fromDisk,
   onFromDisk,
+  onPicked,
 }: {
   camera: string;
   revision: number;
@@ -32,6 +33,8 @@ export default function IngestTable({
   /** The page's one "also delete the files from the project folder" switch: Remove and Keep only erase for good while it is on. */
   fromDisk: boolean;
   onFromDisk: (on: boolean) => void;
+  /** How many cells are picked, for the page to show its options panel only while something is picked. */
+  onPicked?: (count: number) => void;
 }) {
   const [frames, setFrames] = useState<IngestOverviewFrame[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -49,6 +52,8 @@ export default function IngestTable({
     setNotice(null);
     load();
   }, [camera, revision, load]);
+
+  useEffect(() => onPicked?.(selected.size), [selected.size]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const matrix = useMemo(() => buildMatrix(frames ?? []), [frames]);
   const fx = useMemo(() => effects(matrix, selected), [matrix, selected]);

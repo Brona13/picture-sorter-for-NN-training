@@ -7,6 +7,7 @@ import FileName from "../FileName";
 import InfoTip from "../InfoTip";
 import SidePanel, { PanelPortal, PanelSection } from "../SidePanel";
 import { blockedMessage, erase, eraseNote } from "../ingestErase";
+import JobOverlay from "../JobOverlay";
 import ValueGrid from "./ValueGrid";
 import { useJob } from "../useJob";
 import MessageBar from "../MessageBar";
@@ -32,6 +33,13 @@ export function overallShare(p: Record<string, unknown>): number | null {
   return Math.min(1, (index - 1 + within) / count);
 }
 
+/** The picture in hand from the job's detail ("423/1832 · name.jpg", or a folder while scanning); undefined when there is none. */
+export function currentName(detail: unknown): string | undefined {
+  if (typeof detail !== "string" || !detail) return undefined;
+  const at = detail.indexOf(" · ");
+  return at >= 0 ? detail.slice(at + 3) : detail;
+}
+
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const ACCEPT = ".jpg,.jpeg,.png,.bmp,.tif,.tiff,.webp";
 
@@ -45,6 +53,9 @@ export default function IngestView({ camera, onBack }: Props) {
   const [frameCount, setFrameCount] = useState<number | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [folder, setFolder] = useState("");
+  // Cells picked in the sizes table: the options panel is there only while something is picked or marked for deletion.
+  const [picked, setPicked] = useState(0);
+  const [jobHidden, setJobHidden] = useState(false); // the progress overlay was clicked away; the job runs on
   const [jobId, setJobId] = useState<string | null>(null);
   const [jobKind, setJobKind] = useState<"ingest" | "rebuild">("ingest");
   const [notice, setNotice] = useState<string | null>(null);
@@ -58,6 +69,7 @@ export default function IngestView({ camera, onBack }: Props) {
   const [fromFolder, setFromFolder] = useState(false); // also erase the files from the project folder (else only take them out of the project)
   const [confirming, setConfirming] = useState(false);
   const job = useJob<IngestResult & { tracked?: number }>(jobId);
+  useEffect(() => setJobHidden(false), [jobId]);
   const running = jobId !== null && (job === null || job.status === "queued" || job.status === "running");
 
   const refreshCount = useCallback(() => {
@@ -166,6 +178,11 @@ export default function IngestView({ camera, onBack }: Props) {
     return newestFirst ? rows : [...rows].reverse();
   }, [pictures, period, newestFirst]);
 
+  const panelOn = picked > 0 || marked.size > 0;
+  useEffect(() => {
+    if (!panelOn) setFromFolder(false); // the switch is out of sight, so it must not stay on
+  }, [panelOn]);
+
   if (!camera) return <p>Select a camera, or create one with “New camera” on the Overview page.</p>;
 
   const p = job?.progress ?? {};
@@ -190,7 +207,7 @@ export default function IngestView({ camera, onBack }: Props) {
   );
 
   return (
-    <SidePanel panel={panel}>
+    <SidePanel panel={panel} hidden={!panelOn}>
     <section className="ingest-page">
       <h2>Ingest — {camera}</h2>
       {onBack && (
@@ -233,13 +250,38 @@ export default function IngestView({ camera, onBack }: Props) {
       {jobId && (
         <div aria-live="polite">
           {running && (
-            <p>
-              <progress value={share ?? undefined} max={share === null ? undefined : 1} /> {label}
-              {p.detail ? ` · ${String(p.detail)}` : ""}
-              {Number(p.added) || Number(p.skipped) || Number(p.errors)
-                ? ` · added ${Number(p.added)}, duplicates ${Number(p.skipped)}, errors ${Number(p.errors)}`
-                : ""}
-            </p>
+            <>
+              <p className="ingest-running">
+                <progress value={share ?? undefined} max={share === null ? undefined : 1} /> {label}
+                {jobHidden && (
+                  <>
+                    {" "}
+                    <button type="button" onClick={() => setJobHidden(false)}>
+                      Show progress
+                    </button>
+                  </>
+                )}
+              </p>
+              {!jobHidden && (
+                <JobOverlay
+                  title={jobKind === "rebuild" ? "Rebuilding the catalog" : "Adding pictures"}
+                  step={label}
+                  share={share}
+                  current={currentName(p.detail)}
+                  position={Number(p.file_total) > 0 ? `${Number(p.file_index ?? 0)} of ${Number(p.file_total)}` : undefined}
+                  counts={
+                    jobKind === "rebuild"
+                      ? undefined
+                      : [
+                          { label: "added", value: Number(p.added ?? 0), tone: "good" },
+                          { label: "duplicates", value: Number(p.skipped ?? 0), tone: "warn" },
+                          { label: "errors", value: Number(p.errors ?? 0), tone: "bad" },
+                        ]
+                  }
+                  onHide={() => setJobHidden(true)}
+                />
+              )}
+            </>
           )}
           {job?.status === "error" && <p role="alert">{job.error}</p>}
           {job?.status === "done" && jobKind === "ingest" && job.result && (
@@ -280,12 +322,12 @@ export default function IngestView({ camera, onBack }: Props) {
       <h3>
         2 · Sizes and days: keep or remove
         <InfoTip label="Sizes and days">
-          Pictures by size (rows) and by the day they came in (columns). Pick sizes, days or single cells, then use the buttons in the options panel: Remove,
-          Keep only, or Bring back. A removed picture is hidden in every module and can be brought back. To erase pictures for good, switch on
+          Pictures by size (rows) and by the day they came in (columns). Pick sizes, days or single cells; the options panel then opens on the right with Remove,
+          Keep only and Bring back. A removed picture is hidden in every module and can be brought back. To erase pictures for good, switch on
           "Also delete the files from the project folder" in the panel first.
         </InfoTip>
       </h3>
-      <IngestTable camera={camera} revision={tableRevision} onChanged={refreshCount} fromDisk={fromFolder} onFromDisk={setFromFolder} />
+      <IngestTable camera={camera} revision={tableRevision} onChanged={refreshCount} fromDisk={fromFolder} onFromDisk={setFromFolder} onPicked={setPicked} />
 
       <h3>3 · Ingested pictures</h3>
       {pictures === null ? (

@@ -37,9 +37,10 @@ export function PanelSection({ title, info, children, testId }: { title: string;
 /**
  * A page body with a collapsible options panel on its right. Whether it is collapsed is remembered for every page.
  * An optional status card sits above the panel, at the top of the right-hand column (shown while the panel is open).
- * `wide` is for pages whose panel holds longer controls. The page's own children can add to the panel with `PanelPortal`.
+ * `wide` is for pages whose panel holds longer controls. `hidden` takes the whole column away (the page then has the full width) until the page has something to put in it;
+ * the children stay mounted, so their state survives, and what they write with `PanelPortal` is not shown meanwhile. The page's own children can add to the panel with `PanelPortal`.
  */
-export default function SidePanel({ panel, card, wide = false, children }: { panel: ReactNode; card?: ReactNode; wide?: boolean; children: ReactNode }) {
+export default function SidePanel({ panel, card, wide = false, hidden = false, children }: { panel: ReactNode; card?: ReactNode; wide?: boolean; hidden?: boolean; children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(lastSession.panelCollapsed);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const toggle = () => {
@@ -49,8 +50,9 @@ export default function SidePanel({ panel, card, wide = false, children }: { pan
   return (
     <div className="with-panel">
       <div className="with-panel-main">
-        <PanelSlot.Provider value={collapsed ? null : slot}>{children}</PanelSlot.Provider>
+        <PanelSlot.Provider value={collapsed || hidden ? null : slot}>{children}</PanelSlot.Provider>
       </div>
+      {!hidden && (
       <div className={`right-col${collapsed ? " collapsed" : ""}${wide ? " wide" : ""}`}>
       {!collapsed && card && <div className="stat-card">{card}</div>}
       <aside aria-label="Options" className={`right-panel${collapsed ? " collapsed" : ""}`}>
@@ -72,6 +74,7 @@ export default function SidePanel({ panel, card, wide = false, children }: { pan
         )}
       </aside>
       </div>
+      )}
     </div>
   );
 }

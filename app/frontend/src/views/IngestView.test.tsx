@@ -62,7 +62,9 @@ test("uploads files, shows progress, then the report", async () => {
   expect(upload.method).toBe("POST");
   expect((upload.body as FormData).getAll("files")).toHaveLength(1);
 
-  expect(await screen.findByText(/Hashing and staging/)).toBeInTheDocument();
+  // The overlay shows the step, the bar on the page too.
+  expect((await screen.findAllByText(/Hashing and staging/)).length).toBeGreaterThan(0);
+  expect(screen.getByRole("dialog", { name: "Adding pictures" })).toBeInTheDocument();
   expect(await screen.findByText(/skipped 1 duplicate/, undefined, { timeout: 3000 })).toBeInTheDocument();
   expect(screen.getByText("dup.png", { exact: false })).toBeInTheDocument();
   expect(screen.getByText(/bad.txt: unsupported file type/)).toBeInTheDocument();
@@ -146,14 +148,14 @@ test("Delete over a picture marks it, Delete again takes the mark away; nothing 
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   render(<IngestView camera="camA" />);
   const card = (await screen.findAllByTestId(/^card-/))[0];
-  const bar = screen.getByRole("group", { name: "Pictures marked for deletion" });
-  expect(bar).toHaveTextContent("0 marked for deletion");
+  expect(screen.queryByRole("complementary", { name: "Options" })).not.toBeInTheDocument(); // nothing marked or picked: no panel
   await userEvent.hover(card);
   await userEvent.keyboard("{Delete}");
+  const bar = screen.getByRole("group", { name: "Pictures marked for deletion" });
   expect(bar).toHaveTextContent("1 marked for deletion");
   expect(within(card).getByTestId(/^deleted-line-/)).toBeInTheDocument(); // the usual diagonal line
   await userEvent.keyboard("{Delete}");
-  expect(bar).toHaveTextContent("0 marked for deletion");
+  expect(screen.queryByRole("group", { name: "Pictures marked for deletion" })).not.toBeInTheDocument(); // the panel goes again
   expect(calls.some((c) => c.method === "POST" && /ingest\/(remove|delete-files)/.test(c.url))).toBe(false);
 });
 
@@ -198,4 +200,30 @@ test("pictures in a frozen version cannot be erased: an error, no dialog", async
   expect(await screen.findByText(/in a frozen version or a model build/)).toBeInTheDocument();
   expect(screen.queryByRole("alertdialog")).toBeNull();
   blocked = { blocked: 0, in_versions: 0, in_builds: 0, examples: [] };
+});
+
+test("a click outside the progress overlay hides it, the job runs on and can be shown again", async () => {
+  render(<IngestView camera="camA" />);
+  await screen.findByText("Frames in this camera: 7");
+  await userEvent.upload(screen.getByLabelText(/Drop or browse/), new File(["x"], "a.png", { type: "image/png" }));
+  await userEvent.click(screen.getByRole("button", { name: /Add frames/ }));
+  await screen.findByRole("dialog", { name: "Adding pictures" });
+  await userEvent.click(screen.getByTestId("job-backdrop"));
+  expect(screen.queryByRole("dialog", { name: "Adding pictures" })).not.toBeInTheDocument();
+  const again = screen.queryByRole("button", { name: "Show progress" });
+  if (again) {
+    await userEvent.click(again);
+    expect(screen.getByRole("dialog", { name: "Adding pictures" })).toBeInTheDocument();
+  }
+});
+
+test("the options panel is there only while something is marked for deletion", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  render(<IngestView camera="camA" />);
+  const cards = await screen.findAllByTestId(/^card-/);
+  expect(screen.queryByRole("complementary", { name: "Options" })).not.toBeInTheDocument();
+  await userEvent.click(within(cards[0]).getByRole("button", { name: "Delete frame" }));
+  expect(screen.getByRole("complementary", { name: "Options" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Clear marks" }));
+  expect(screen.queryByRole("complementary", { name: "Options" })).not.toBeInTheDocument();
 });

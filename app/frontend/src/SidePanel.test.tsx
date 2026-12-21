@@ -28,3 +28,11 @@ test("a collapsed panel stays collapsed on the next page", async () => {
   expect(screen.queryByLabelText("Feature (ROI)")).toBeNull();
   expect(screen.getByRole("button", { name: "Show options panel" })).toHaveAttribute("aria-expanded", "false");
 });
+
+test("hidden takes the column away but keeps the page's children mounted", () => {
+  const { rerender } = render(<SidePanel panel={<p>options</p>} hidden><p>page</p></SidePanel>);
+  expect(screen.getByText("page")).toBeInTheDocument();
+  expect(screen.queryByText("options")).not.toBeInTheDocument();
+  rerender(<SidePanel panel={<p>options</p>}><p>page</p></SidePanel>);
+  expect(screen.getByText("options")).toBeInTheDocument();
+});
