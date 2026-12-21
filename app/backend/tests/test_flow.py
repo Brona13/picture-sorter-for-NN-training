@@ -128,15 +128,14 @@ class FlowTests(ApiTestCase):
         self.assertEqual(len(flow.calc_points(flow.load_graph(CAM), calc)), 2)
         self.assertIsNone(flow.calc_detector(flow.load_graph(CAM), calc))  # the points come from two detectors
 
-    def test_a_target_takes_twelve_examples_and_refuses_the_thirteenth(self) -> None:
+    def test_a_target_has_no_limit_on_examples(self) -> None:
         det = self.node("detector")
         self.post(f"/nodes/{det}/targets", {"name": "P"})
-        for _ in range(flow.MAX_EXAMPLES):
+        for _ in range(14):
             self.post(f"/nodes/{det}/examples", {"target": "P", "frame": self.names[0], "box": LEFT_BOX})
-        self.assertEqual(flow.MAX_EXAMPLES, 12)
-        r = self.client.post(f"{self.base}/nodes/{det}/examples", json={"target": "P", "frame": self.names[0], "box": LEFT_BOX})
-        self.assertEqual(r.status_code, 422, r.text)
-        self.assertIn("at most 12 examples", r.text)
+        node = flow._node(flow.load_graph(CAM), det)
+        self.assertEqual(len(node["targets"][0]["examples"]), 14)
+        self.assertFalse(hasattr(flow, "MAX_EXAMPLES"))
 
     def test_points_of_detectors_behind_different_crops_are_measured_on_the_whole_picture(self) -> None:
         import labels  # noqa: PLC0415
