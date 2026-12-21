@@ -1,6 +1,11 @@
 """Pictures removed at Ingest are hidden in every module, even the bin; nothing is deleted."""
 from __future__ import annotations
 
+import tempfile
+import unittest
+from pathlib import Path
+
+import config
 import datamodel
 import db
 import ingest
@@ -43,8 +48,11 @@ class IngestRemovalTests(ApiTestCase):
         self.assertEqual(r.json(), {"removed": 3})
         self.assertEqual([p.name for p in datamodel.list_unsorted(CAM)], self.frames[:1])
 
-    def test_unknown_pictures_are_refused(self) -> None:
-        self.assertEqual(self.client.post(f"{self.base}/remove", json={"frames": ["nope.png"]}).status_code, 404)
+    def test_unknown_pictures_are_skipped_and_the_known_ones_still_handled(self) -> None:
+        r = self.client.post(f"{self.base}/remove", json={"frames": ["nope.png", self.frames[0]]})
+        self.assertEqual((r.status_code, r.json()), (200, {"removed": 1}))
+        self.assertEqual(self.client.post(f"{self.base}/remove", json={"frames": ["nope.png"]}).json(), {"removed": 0})
+        self.assertEqual(self.client.post(f"{self.base}/bring-back", json={"frames": ["nope.png", self.frames[0]]}).json(), {"restored": 1})
 
     def test_a_catalog_rebuild_keeps_the_removal_and_the_sizes(self) -> None:
         self.client.get(f"{self.base}/overview")
@@ -114,8 +122,9 @@ class IngestDeleteFromDiskTests(ApiTestCase):
         finally:
             con.close()
 
-    def test_an_unknown_picture_is_a_404_and_the_same_picture_can_be_ingested_again(self) -> None:
-        self.assertEqual(self.client.post(f"{self.base}/delete-files", json={"frames": ["nope.png"]}).status_code, 404)
+    def test_an_unknown_picture_is_skipped_and_the_same_picture_can_be_ingested_again(self) -> None:
+        r = self.client.post(f"{self.base}/delete-files", json={"frames": ["nope.png"]})
+        self.assertEqual((r.status_code, r.json()["deleted"]), (200, 0))
         gone = self.frames[3]
         path = datamodel.unsorted_dir(CAM) / gone
         data = path.read_bytes()
@@ -123,3 +132,20 @@ class IngestDeleteFromDiskTests(ApiTestCase):
         path.write_bytes(data)  # the same content again: with its row gone, the catalog takes it as new
         ingest.rebuild_index(CAM)
         self.assertIn(gone, [x["frame"] for x in db.frame_rows(CAM)])
+
+
+class RebuildTests(unittest.TestCase):
+    def test_a_rebuild_tells_which_picture_it_is_on(self) -> None:
+        from tests.api_helpers import write_frames  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory() as tmp:
+            old = (config.CAMERAS_ROOT, config.DATA_DIR)
+            config.CAMERAS_ROOT, config.DATA_DIR = Path(tmp) / "c", Path(tmp) / "d"
+            try:
+                write_frames("camA", 3)
+                seen: list = []
+                ingest.rebuild_index("camA", progress_cb=seen.append)
+            finally:
+                config.CAMERAS_ROOT, config.DATA_DIR = old
+        self.assertEqual([p.phase for p in seen], ["hashing"] * 3 + ["persistence"])
+        self.assertIn("frame_000.png", seen[0].detail)

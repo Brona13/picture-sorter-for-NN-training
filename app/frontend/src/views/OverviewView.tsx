@@ -248,29 +248,28 @@ export default function OverviewView({
               margin: "12px 0",
             }}
           >
-            <header style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
-              <h3 style={{ margin: 0 }}>{cam.camera}</h3>
-              {cam.products.length > 0 && <span style={chip}>products: {cam.products.join(", ")}</span>}
-              <TagEditor tags={cam.tags ?? []} suggestions={allTags} onChange={(t) => void saveTags(cam.camera, t)} label={`Add tag to ${cam.camera}`} />
-              <span style={{ flex: 1 }} />
-              <span className="muted" style={{ fontSize: 12 }} title="The latest picture ingested, label, golden, deletion, ROI change or version of this camera">
-                {cam.last_used ? `last used ${timeOf(cam.last_used)}` : "never used"}
-              </span>
-              <button
-                aria-pressed={selected}
-                aria-label={`Select camera ${cam.camera}`}
-                onClick={() => onSelectCamera(cam.camera)}
-              >
-                {selected ? "✓ Selected" : "Select"}
-              </button>
-              <CameraDelete
-                camera={cam.camera}
-                onDeleted={(name) => {
-                  setCams((list) => (list ?? []).filter((c) => c.camera !== name));
-                  loadTags();
-                  onCameraDeleted?.(name);
-                }}
-              />
+            <header className="camera-head">
+              <div className="camera-head-top">
+                <h3 title={cam.camera}>{cam.camera}</h3>
+                <span className="muted camera-head-used" title="The latest picture ingested, label, golden, deletion, ROI change or version of this camera">
+                  {cam.last_used ? `last used ${timeOf(cam.last_used)}` : "never used"}
+                </span>
+                <button aria-pressed={selected} aria-label={`Select camera ${cam.camera}`} onClick={() => onSelectCamera(cam.camera)}>
+                  {selected ? "✓ Selected" : "Select"}
+                </button>
+                <CameraDelete
+                  camera={cam.camera}
+                  onDeleted={(name) => {
+                    setCams((list) => (list ?? []).filter((c) => c.camera !== name));
+                    loadTags();
+                    onCameraDeleted?.(name);
+                  }}
+                />
+              </div>
+              <div className="camera-head-tags">
+                {cam.products.length > 0 && <span style={chip}>products: {cam.products.join(", ")}</span>}
+                <TagEditor tags={cam.tags ?? []} suggestions={allTags} onChange={(t) => void saveTags(cam.camera, t)} label={`Add tag to ${cam.camera}`} />
+              </div>
             </header>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 20, marginTop: 10, alignItems: "center" }}>
               <CameraPicture cam={cam} onSelect={() => onSelectCamera(cam.camera)} />

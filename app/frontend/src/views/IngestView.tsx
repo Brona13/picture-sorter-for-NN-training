@@ -193,16 +193,13 @@ export default function IngestView({ camera, onBack }: Props) {
 
   const panel = (
     <PanelSection
-      title="Delete pictures"
+      title="Delete"
       testId="ingest-delete"
-      info="Take pictures out of the project (every module stops seeing them; Bring back undoes it), or with this switch on erase their files from this camera's folder for good. Your original folder is never touched."
+      info="Remove and Apply take pictures out of the project: every module stops seeing them, and Bring back undoes it. With this switch on they erase the files from this camera's folder instead, for good. Your original folder is never touched."
     >
       <label className={fromFolder ? "flow-check ingest-disk on" : "flow-check ingest-disk"}>
-        <input type="checkbox" role="switch" checked={fromFolder} onChange={(e) => setFromFolder(e.target.checked)} /> Also delete the files from the project folder
+        <input type="checkbox" role="switch" checked={fromFolder} onChange={(e) => setFromFolder(e.target.checked)} /> Also erase the files from disk
       </label>
-      <span className={fromFolder ? "ingest-disk-hint" : "muted"}>
-        {fromFolder ? "Remove, Keep only and Apply erase the files for good. Cannot be undone." : "Remove, Keep only and Apply only take the pictures out of the project."}
-      </span>
     </PanelSection>
   );
 
@@ -360,31 +357,29 @@ export default function IngestView({ camera, onBack }: Props) {
             <span className="muted">{shown.length} picture{shown.length === 1 ? "" : "s"}</span>
           </div>
           <PanelPortal>
-            <PanelSection
-              title="Marked for deletion"
-              testId="ingest-marks"
-              info="Hover a picture and press Delete to mark it, press Delete again to unmark it, or hold Delete and sweep over several. Nothing is deleted until you press Apply."
-            >
-              <div role="group" aria-label="Pictures marked for deletion">
-                <span>
-                  <strong>{marked.size}</strong> marked for deletion
-                </span>
-                <div className="ingest-actions">
-                  <button type="button" disabled={marked.size === 0} onClick={() => void askApply()}>
+            {marked.size > 0 && (
+              <PanelSection
+                title={`Marked for deletion (${marked.size})`}
+                testId="ingest-marks"
+                info="Hover a picture and press Delete to mark it, press Delete again to unmark it, or hold Delete and sweep over several. Nothing is deleted until you press Apply."
+              >
+                <div className="ingest-actions" role="group" aria-label="Pictures marked for deletion">
+                  <button type="button" className={fromFolder ? "danger" : undefined} onClick={() => void askApply()}>
                     Apply
                   </button>
-                  <button type="button" disabled={marked.size === 0} onClick={() => setMarked(new Set())}>
+                  <button type="button" onClick={() => setMarked(new Set())}>
                     Clear marks
                   </button>
                 </div>
-              </div>
-            </PanelSection>
+              </PanelSection>
+            )}
           </PanelPortal>
           <ValueGrid
             camera={camera}
             rows={shown.map((f) => ({ frame: f.frame, value: null, name: f.name, created: f.created }))}
             marking={{ marked, onMark: mark }}
-            info={(r) => (
+            info={(r, where) =>
+              where === "card" ? null : (
               <>
                 <span>
                   ingested <strong>{r.created ? timeOf(r.created) : "?"}</strong>
@@ -396,7 +391,8 @@ export default function IngestView({ camera, onBack }: Props) {
                   </div>
                 )}
               </>
-            )}
+              )
+            }
           />
           {confirming && (
             <LineConfirm

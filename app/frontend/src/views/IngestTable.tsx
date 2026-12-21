@@ -183,27 +183,30 @@ export default function IngestTable({
         ]}
       />
       <PanelPortal>
-        <PanelSection
-          title="Picked in the table"
-          testId="ingest-table-actions"
-          info="Pick sizes (rows), days (columns) or single cells in the table. Remove hides the pictures in every module; Keep only hides all the others; Bring back undoes a removal. The switch above decides whether Remove and Keep only erase the files instead."
-        >
-          <span className="muted">{picked ? `${selected.size} cell(s) picked` : "Pick cells, a size row or a day column."}</span>
-          <div className="ingest-actions" aria-label="Actions on the picked cells">
-            <button type="button" disabled={!canRemove} onClick={() => void ask("remove")}>
-              Remove picked
-            </button>
-            <button type="button" disabled={!canKeep} onClick={() => void ask("keep")}>
-              Keep only picked
-            </button>
-            <button type="button" disabled={!picked || fx.bringBack.length === 0} onClick={() => void ask("back")}>
-              Bring back picked
-            </button>
-            <button type="button" disabled={!picked} onClick={() => setSelected(new Set())}>
-              Clear
-            </button>
-          </div>
-        </PanelSection>
+        {picked && (
+          <PanelSection
+            title={`Picked in the table (${selected.size})`}
+            testId="ingest-table-actions"
+            info="Pick sizes (rows), days (columns) or single cells in the table. Remove hides the pictures in every module; Keep only hides all the others; Bring back undoes a removal. With the switch above on, Remove and Keep only erase the files instead."
+          >
+            <div className="ingest-actions" role="group" aria-label="Actions on the picked cells">
+              <button type="button" className={fromDisk ? "danger" : undefined} disabled={!canRemove} onClick={() => void ask("remove")}>
+                Remove picked
+              </button>
+              <button type="button" className={fromDisk ? "danger" : undefined} disabled={!canKeep} onClick={() => void ask("keep")}>
+                Keep only picked
+              </button>
+              {fx.bringBack.length > 0 && (
+                <button type="button" onClick={() => void ask("back")}>
+                  Bring back picked
+                </button>
+              )}
+              <button type="button" onClick={() => setSelected(new Set())}>
+                Clear
+              </button>
+            </div>
+          </PanelSection>
+        )}
       </PanelPortal>
       {pending && (
         <LineConfirm

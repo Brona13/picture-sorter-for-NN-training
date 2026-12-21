@@ -97,9 +97,8 @@ test("the ingested pictures are listed newest first with the date, and can be na
   render(<IngestView camera="camA" />);
   const cards = await screen.findAllByTestId(/^card-/);
   expect(cards.map((c) => c.getAttribute("data-testid"))).toEqual(["card-new.png", "card-mid.png", "card-old.png"]);
-  expect(cards[0]).toHaveTextContent("ingested 2026-10-19 09:30");
-  expect(cards[0]).toHaveTextContent("was"); // the name it came in under, kept in one line by FileName
-  expect(within(cards[0]).getAllByTestId("file-name").map((n) => n.getAttribute("title"))).toEqual(["new.png", "cam_0002.png"]);
+  expect(cards[0]).not.toHaveTextContent("ingested"); // a card is the picture, its name and the bin, nothing else
+  expect(within(cards[0]).getAllByTestId("file-name").map((n) => n.getAttribute("title"))).toEqual(["new.png"]);
   expect(screen.getByRole("option", { name: "2026-10-17 (1)" })).toBeInTheDocument();
 
   await userEvent.selectOptions(screen.getByLabelText(/Ingested/), "day:2026-10-17");
@@ -151,8 +150,7 @@ test("Delete over a picture marks it, Delete again takes the mark away; nothing 
   expect(screen.queryByRole("complementary", { name: "Options" })).not.toBeInTheDocument(); // nothing marked or picked: no panel
   await userEvent.hover(card);
   await userEvent.keyboard("{Delete}");
-  const bar = screen.getByRole("group", { name: "Pictures marked for deletion" });
-  expect(bar).toHaveTextContent("1 marked for deletion");
+  expect(screen.getByTestId("ingest-marks")).toHaveTextContent("Marked for deletion (1)");
   expect(within(card).getByTestId(/^deleted-line-/)).toBeInTheDocument(); // the usual diagonal line
   await userEvent.keyboard("{Delete}");
   expect(screen.queryByRole("group", { name: "Pictures marked for deletion" })).not.toBeInTheDocument(); // the panel goes again
@@ -179,7 +177,7 @@ test("with 'and from the project folder' Apply checks, warns that it is for good
   render(<IngestView camera="camA" />);
   const cards = await screen.findAllByTestId(/^card-/);
   await userEvent.click(within(cards[0]).getByRole("button", { name: "Delete frame" }));
-  await userEvent.click(screen.getByRole("switch", { name: /delete the files from the project folder/ }));
+  await userEvent.click(screen.getByRole("switch", { name: /erase the files from disk/i }));
   await userEvent.click(screen.getByRole("button", { name: "Apply" }));
   expect(await screen.findByRole("alertdialog")).toHaveTextContent("Delete 1 picture file(s) from disk?");
   expect(screen.getByRole("alertdialog")).toHaveTextContent("cannot be undone");
@@ -195,7 +193,7 @@ test("pictures in a frozen version cannot be erased: an error, no dialog", async
   render(<IngestView camera="camA" />);
   const cards = await screen.findAllByTestId(/^card-/);
   await userEvent.click(within(cards[0]).getByRole("button", { name: "Delete frame" }));
-  await userEvent.click(screen.getByRole("switch", { name: /delete the files from the project folder/ }));
+  await userEvent.click(screen.getByRole("switch", { name: /erase the files from disk/i }));
   await userEvent.click(screen.getByRole("button", { name: "Apply" }));
   expect(await screen.findByText(/in a frozen version or a model build/)).toBeInTheDocument();
   expect(screen.queryByRole("alertdialog")).toBeNull();

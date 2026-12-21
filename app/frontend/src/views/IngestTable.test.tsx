@@ -63,7 +63,7 @@ test("the table lists sizes by days with the counts, and shows removed pictures 
 test("picking a size row and pressing Remove asks first, then removes exactly those pictures", async () => {
   const user = userEvent.setup();
   const onChanged = await show();
-  expect(screen.getByRole("button", { name: "Remove picked" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Remove picked" })).not.toBeInTheDocument(); // nothing picked: no buttons
   await user.click(screen.getByRole("button", { name: "Pick size 640 × 480" }));
   await user.click(screen.getByRole("button", { name: "Remove picked" }));
   expect(screen.getByRole("alertdialog")).toHaveTextContent("Remove 1 picture(s)?");
@@ -101,7 +101,9 @@ const switchOn = async (user: ReturnType<typeof userEvent.setup>) => user.click(
 
 test("the buttons are a section of their own (the options panel on the page), not part of the table", async () => {
   await show();
+  await userEvent.click(screen.getByRole("button", { name: "Pick size 640 × 480" }));
   const actions = screen.getByTestId("ingest-table-actions");
+  expect(actions).toHaveTextContent("Picked in the table (1)");
   expect(actions).toContainElement(screen.getByRole("button", { name: "Remove picked" }));
   expect(actions).not.toContainElement(screen.getByRole("table", { name: "Pictures by size and day" }));
 });

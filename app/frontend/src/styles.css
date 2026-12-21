@@ -521,3 +521,11 @@ td.picked, th.picked { background: color-mix(in srgb, var(--accent, #1a73e8) 25%
 .job-chip.zero { opacity: 0.45; }
 .job-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 11px; }
 @media (prefers-reduced-motion: reduce) { .job-bar-fill, .job-bar.indeterminate .job-bar-fill { animation: none; } }
+
+/* An Overview camera's header: the name and the buttons on one line that never wraps, the tags (any number) on the line below. */
+.camera-head { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.camera-head-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.camera-head-top h3 { margin: 0; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.camera-head-top > :not(h3) { flex: 0 0 auto; white-space: nowrap; }
+.camera-head-used { font-size: 12px; }
+.camera-head-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }

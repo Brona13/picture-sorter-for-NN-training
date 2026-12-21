@@ -51,17 +51,20 @@ def content_hash_file(path: str | Path) -> str:
     return digest.hexdigest()
 
 
-def rebuild_index(camera: str) -> dict[str, str]:
-    """Scan the immutable inbox and replace its SQLite frame catalog."""
+def rebuild_index(camera: str, progress_cb: ProgressCallback | None = None) -> dict[str, str]:
+    """Scan the immutable inbox and replace its SQLite frame catalog. ``progress_cb`` hears the picture in hand while hashing."""
     by_hash: dict[str, tuple[str, str, float]] = {}
     known = {r["frame"]: (r["name"], r["created"]) for r in db.frame_rows(camera)}  # keep when each was ingested
-    for p in datamodel.list_unsorted(camera, include_removed=True):
+    paths = datamodel.list_unsorted(camera, include_removed=True)
+    for index, p in enumerate(paths, start=1):
+        _emit_progress(progress_cb, "hashing", done=0, total=1, detail=f"{index}/{len(paths)} · {p.name}", file_index=index, file_total=len(paths))
         try:
             h = content_hash_file(p)
         except OSError:
             continue
         original, created = known.get(p.name, (p.name, p.stat().st_mtime))
         by_hash.setdefault(h, (p.name, original, created))
+    _emit_progress(progress_cb, "persistence", done=0, total=1, detail="Writing the catalog", file_index=len(paths), file_total=len(paths))
     db.replace_frame_index(
         camera,
         [(h, filename, original, created) for h, (filename, original, created) in by_hash.items()],
@@ -241,9 +244,20 @@ def ingest_files(
     Returns a summary of added, skipped, and errored files.
     """
     datamodel.ensure_camera_dirs(camera)
-    dest_dir = datamodel.unsorted_dir(camera)
     ensure_index(camera)
     con = db.connect()
+    try:
+        return _ingest_into(con, camera, files, progress_cb, total)
+    except BaseException:
+        # Whatever went wrong, the connection must not stay open with rows waiting: that keeps the database write lock,
+        # and every later write (a catalog rebuild, a label) then fails with "database is locked".
+        con.rollback()
+        con.close()
+        raise
+
+
+def _ingest_into(con, camera: str, files, progress_cb: ProgressCallback | None, total: int | None) -> IngestResult:
+    dest_dir = datamodel.unsorted_dir(camera)
     result = IngestResult()
     if total is None:
         try:

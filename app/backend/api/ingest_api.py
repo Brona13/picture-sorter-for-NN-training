@@ -94,11 +94,10 @@ class FramesBody(BaseModel):
 
 
 def _known(camera: str, frames: list[str]) -> list[str]:
+    """The pictures the camera knows. One it does not know (gone since the page loaded, deleted elsewhere) is skipped, not an
+    error: the person can do nothing about it, and the rest of the pictures should still be handled."""
     known = {r["frame"] for r in db.frame_rows(camera)}
-    unknown = [f for f in frames if f not in known]
-    if unknown:
-        raise HTTPException(status_code=404, detail=f"Unknown picture: {unknown[0]}")
-    return frames
+    return [f for f in frames if f in known]
 
 
 def _changed(camera: str, gone: list[str] | None = None) -> None:
@@ -231,6 +230,6 @@ def rebuild(camera: str) -> dict:
     require_camera(camera)
 
     def work(report):
-        return {"tracked": len(ingest.rebuild_index(camera))}
+        return {"tracked": len(ingest.rebuild_index(camera, progress_cb=lambda p: report(dataclasses.asdict(p))))}
 
     return jobs.registry.submit("rebuild_index", camera, work).to_dict()

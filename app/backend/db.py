@@ -1148,25 +1148,38 @@ def record_frame(
 
 
 def replace_frame_index(camera: str, records: list[tuple[str, str, str, float]]) -> None:
-    """Replace one camera's frame index. Records are hash, filename, original, created."""
-    con = connect()
-    try:
-        con.execute("BEGIN IMMEDIATE")
-        # what is known about a picture besides its name survives a rebuild: when it was removed, and its size
-        kept = {r["filename"]: (r["removed"], r["width"], r["height"]) for r in con.execute(
-            "SELECT filename,removed,width,height FROM frames WHERE camera=?", (camera,))}
-        con.execute("DELETE FROM frames WHERE camera=?", (camera,))
-        con.executemany(
-            "INSERT INTO frames(camera,hash,filename,orig_name,created,removed,width,height) VALUES(?,?,?,?,?,?,?,?)",
-            [(camera, h, filename, original, created, *kept.get(filename, (None, None, None)))
-             for h, filename, original, created in records],
-        )
-        con.commit()
-    except Exception:
-        con.rollback()
-        raise
-    finally:
-        con.close()
+    """Replace one camera's frame index. Records are hash, filename, original, created.
+
+    Another writer (the import, a page saving something) can hold the write lock for a moment; the wait of the
+    connection (30 s) is repeated a few times before this gives up, as the catalog is worth waiting for."""
+    last: sqlite3.OperationalError | None = None
+    for attempt in range(6):
+        con = connect()
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            # what is known about a picture besides its name survives a rebuild: when it was removed, and its size
+            kept = {r["filename"]: (r["removed"], r["width"], r["height"]) for r in con.execute(
+                "SELECT filename,removed,width,height FROM frames WHERE camera=?", (camera,))}
+            con.execute("DELETE FROM frames WHERE camera=?", (camera,))
+            con.executemany(
+                "INSERT INTO frames(camera,hash,filename,orig_name,created,removed,width,height) VALUES(?,?,?,?,?,?,?,?)",
+                [(camera, h, filename, original, created, *kept.get(filename, (None, None, None)))
+                 for h, filename, original, created in records],
+            )
+            con.commit()
+            return
+        except sqlite3.OperationalError as e:
+            con.rollback()
+            if "locked" not in str(e).lower() or attempt == 5:
+                raise
+            last = e
+        except Exception:
+            con.rollback()
+            raise
+        finally:
+            con.close()
+    if last:
+        raise last
 
 
 # --- settings ---------------------------------------------------------------
