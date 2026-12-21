@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useState } from "react";
 import { api, CardData, frameThumbUrl } from "../api";
 import ClassifyCard from "../classify/Card";
+import FileName from "../FileName";
 import CardGrid from "../classify/CardGrid";
 import NominalButton, { VerdictWord } from "./NominalButton";
 import FramePane from "../classify/FramePane";
@@ -55,7 +56,7 @@ function Card({ camera, row, unit, onOpen, onNominal, onCentre, info, thumb }: {
       >
         <img src={thumb ? thumb(row.frame) : frameThumbUrl(camera, row.frame, 160)} alt={row.frame} loading="lazy" style={{ width: "100%", display: "block" }} />
       </button>
-      <div title={row.frame} style={{ fontSize: 12, margin: "4px 0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{row.frame}</div>
+      <div style={{ fontSize: 12, margin: "4px 0", minWidth: 0 }}><FileName name={row.frame} /></div>
       <div style={{ margin: "2px 0", fontSize: 13 }}>
         {info ? info(row, "card") : <><strong>{show(row, unit)}</strong> <VerdictWord verdict={row.verdict} /></>}
       </div>
@@ -170,9 +171,21 @@ export interface GridLabeling {
   onError?: (message: string) => void;
 }
 
+/**
+ * Pictures marked for deletion on a page that deletes in a second step (Ingest): the marked ones, and what marking and unmarking
+ * do. The cards are then the shared Classify cards with only the delete mark: hover and press Delete, hold Delete and sweep,
+ * or the button; a marked card has the usual diagonal line. The page decides what Apply does with the marks.
+ */
+export interface GridMarking {
+  marked: ReadonlySet<string>;
+  onMark: (frame: string, on: boolean) => void;
+  deleteHint?: string;
+  restoreHint?: string;
+}
+
 const VERDICT_BADGE = { pass: "pass", fail: "fail", undetermined: "undetermined" } as const;
 
-export default function ValueGrid({ camera, rows, unit = "", onNominal, onCentre, info, viewer, thumb, labeling }: { camera: string; rows: ValueRow[]; unit?: string; onNominal?: (value: number) => void; onCentre?: (row: ValueRow) => void; info?: Info; viewer?: ViewerExtras; thumb?: (frame: string) => string; labeling?: GridLabeling }) {
+export default function ValueGrid({ camera, rows, unit = "", onNominal, onCentre, info, viewer, thumb, labeling, marking }: { camera: string; rows: ValueRow[]; unit?: string; onNominal?: (value: number) => void; onCentre?: (row: ValueRow) => void; info?: Info; viewer?: ViewerExtras; thumb?: (frame: string) => string; labeling?: GridLabeling; marking?: GridMarking }) {
   const [grid, setGrid] = useState(stored);
   const [page, setPage] = useState(1);
   const [viewing, setViewing] = useState<string | null>(null);
@@ -218,10 +231,31 @@ export default function ValueGrid({ camera, rows, unit = "", onNominal, onCentre
         page={page}
         onPage={setPage}
         where="values"
-        container={labeling ? "ul" : "div"}
+        container={labeling || marking ? "ul" : "div"}
         onGridChange={() => setViewing(null)}
         renderCard={(r) =>
-          labeling ? (
+          marking && !labeling ? (
+            <ClassifyCard
+              camera={camera}
+              feature=""
+              classes={[]}
+              methods={[]}
+              labeling={false}
+              goldens={false}
+              card={{ frame: r.frame, label: null, golden: null, deleted: marking.marked.has(r.frame), leanings: {}, bars: null, cluster: null, measure: null }}
+              busy={false}
+              fullSize
+              onOpen={() => setViewing(r.frame)}
+              thumb={thumb ?? ((f) => frameThumbUrl(camera, f, 160))}
+              line={info?.(r, "card")}
+              deleteHint={marking.deleteHint ?? "Mark for deletion (shortcut: hover and press Delete, or hold Delete and move over pictures). Nothing is deleted until you apply."}
+              restoreHint={marking.restoreHint ?? "Take the mark away (shortcut: hover and press Delete)."}
+              onLabel={() => undefined}
+              onGolden={() => undefined}
+              onDelete={() => marking.onMark(r.frame, true)}
+              onRestore={() => marking.onMark(r.frame, false)}
+            />
+          ) : labeling ? (
             <ClassifyCard
               camera={camera}
               feature={labeling.feature}

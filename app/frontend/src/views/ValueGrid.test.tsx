@@ -54,7 +54,7 @@ test("with labeling the cards are Classify cards: class buttons, golden, delete,
     render(<ValueGrid camera="cam" rows={ROWS} labeling={{ feature: "seal", classes: ["OK", "NG"], marks: { "a.png": { label: "OK", golden: null } } }} />);
     const card = screen.getByTestId("card-a.png");
     expect(card.style.border).toContain("rgb(60, 207, 110)");
-    expect(screen.getByText("a.png").getAttribute("title")).toBe("a.png");
+    expect(within(card).getByTestId("file-name").getAttribute("title")).toBe("a.png");
     expect(within(card).getByRole("button", { name: "OK" }).getAttribute("aria-pressed")).toBe("true");
     expect(within(card).getByTestId("measure-badge")).not.toHaveTextContent("pass"); // the green edge says it; no word on top
     expect(within(screen.getByTestId("card-c.png")).getByTestId("measure-badge")).toHaveTextContent("undetermined"); // plain edge: the word stays
@@ -69,7 +69,7 @@ test("with labeling the cards are Classify cards: class buttons, golden, delete,
 test("without labeling the card keeps the plain look but the name is one line", () => {
   render(<ValueGrid camera="cam" rows={ROWS} />);
   expect(screen.queryByTestId("card-a.png")).toBeNull();
-  expect(screen.getByText("a.png").style.whiteSpace).toBe("nowrap");
+  expect(within(screen.getByTestId("value-card-a.png")).getByTestId("file-name")).toHaveClass("file-name"); // the shared one-line name
 });
 
 test("with labeling, a zone card shows dx, dy on one line and the distance from the nominal on the next, without 'from nominal'", () => {

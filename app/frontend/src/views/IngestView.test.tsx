@@ -1,10 +1,11 @@
 import { overallShare } from "./IngestView";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import IngestView from "./IngestView";
 
 let calls: { url: string; method: string; body?: unknown }[];
+let blocked = { blocked: 0, in_versions: 0, in_builds: 0, examples: [] as string[] };
 let jobPolls: number;
 const at = (iso: string) => new Date(iso).getTime() / 1000;
 let framesList: { frame: string; name: string; created: number }[];
@@ -37,6 +38,11 @@ beforeEach(() => {
       }
       if (url === "/api/jobs/job2")
         return new Response(JSON.stringify({ id: "job2", status: "done", progress: {}, result: { tracked: 5 }, error: null }));
+      if (url.endsWith("/ingest/remove")) return new Response(JSON.stringify({ removed: JSON.parse(init?.body as string).frames.length }));
+      if (url.endsWith("/ingest/delete-files")) {
+        const b = JSON.parse(init?.body as string);
+        return new Response(JSON.stringify(b.dry_run ? { count: b.frames.length, ...blocked } : { count: b.frames.length, deleted: b.frames.length, failed: [], blocked: 0, in_versions: 0, in_builds: 0, examples: [] }));
+      }
       if (url === "/api/cameras" && init?.method === "POST")
         return new Response(JSON.stringify({ name: "cam-new" }), { status: 201 });
       return new Response("{}", { status: 404 });
@@ -87,18 +93,19 @@ test("rebuild catalog reports tracked images; camera creation lives on the Overv
 test("the ingested pictures are listed newest first with the date, and can be narrowed to one day", async () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   render(<IngestView camera="camA" />);
-  const cards = await screen.findAllByTestId(/^value-card-/);
-  expect(cards.map((c) => c.getAttribute("data-testid"))).toEqual(["value-card-new.png", "value-card-mid.png", "value-card-old.png"]);
+  const cards = await screen.findAllByTestId(/^card-/);
+  expect(cards.map((c) => c.getAttribute("data-testid"))).toEqual(["card-new.png", "card-mid.png", "card-old.png"]);
   expect(cards[0]).toHaveTextContent("ingested 2026-10-19 09:30");
-  expect(cards[0]).toHaveTextContent("was cam_0002.png"); // the name it came in under
+  expect(cards[0]).toHaveTextContent("was"); // the name it came in under, kept in one line by FileName
+  expect(within(cards[0]).getAllByTestId("file-name").map((n) => n.getAttribute("title"))).toEqual(["new.png", "cam_0002.png"]);
   expect(screen.getByRole("option", { name: "2026-10-17 (1)" })).toBeInTheDocument();
 
   await userEvent.selectOptions(screen.getByLabelText(/Ingested/), "day:2026-10-17");
-  expect(screen.getAllByTestId(/^value-card-/).map((c) => c.getAttribute("data-testid"))).toEqual(["value-card-mid.png"]);
+  expect(screen.getAllByTestId(/^card-/).map((c) => c.getAttribute("data-testid"))).toEqual(["card-mid.png"]);
 
   await userEvent.selectOptions(screen.getByLabelText(/Ingested/), "all");
   await userEvent.selectOptions(screen.getByLabelText(/Order/), "old");
-  expect(screen.getAllByTestId(/^value-card-/)[0]).toHaveAttribute("data-testid", "value-card-old.png");
+  expect(screen.getAllByTestId(/^card-/)[0]).toHaveAttribute("data-testid", "card-old.png");
 });
 
 test("with no pictures the page says so, and the list reloads after an upload finishes", async () => {
@@ -130,4 +137,65 @@ test("the bar shows the share of the whole ingest, not of the picture in hand", 
   expect(overallShare({ phase: "copying", done: 1, total: 1, file_index: 431, file_total: 1000 })).toBeCloseTo(0.431, 4);
   expect(overallShare({ phase: "duplicate", done: 431, total: 1000, file_index: 431, file_total: 1000 })).toBeCloseTo(0.431, 4);
   expect(overallShare({ phase: "persistence", done: 0, total: 0, file_index: 1000, file_total: 1000 })).toBe(1);
+});
+
+
+const bodies = (suffix: string) => calls.filter((c) => c.url.endsWith(suffix)).map((c) => JSON.parse(c.body as string));
+
+test("Delete over a picture marks it, Delete again takes the mark away; nothing is deleted yet", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  render(<IngestView camera="camA" />);
+  const card = (await screen.findAllByTestId(/^card-/))[0];
+  const bar = screen.getByRole("group", { name: "Pictures marked for deletion" });
+  expect(bar).toHaveTextContent("0 marked for deletion");
+  await userEvent.hover(card);
+  await userEvent.keyboard("{Delete}");
+  expect(bar).toHaveTextContent("1 marked for deletion");
+  expect(within(card).getByTestId(/^deleted-line-/)).toBeInTheDocument(); // the usual diagonal line
+  await userEvent.keyboard("{Delete}");
+  expect(bar).toHaveTextContent("0 marked for deletion");
+  expect(calls.some((c) => c.method === "POST" && /ingest\/(remove|delete-files)/.test(c.url))).toBe(false);
+});
+
+test("Apply asks first, then takes the marked pictures out of the project only", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  render(<IngestView camera="camA" />);
+  const cards = await screen.findAllByTestId(/^card-/);
+  await userEvent.click(within(cards[0]).getByRole("button", { name: "Delete frame" }));
+  await userEvent.click(within(cards[1]).getByRole("button", { name: "Delete frame" }));
+  await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("Remove 2 picture(s)?");
+  expect(bodies("/ingest/remove")).toEqual([]);
+  await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: /^Remove 2/ }));
+  await waitFor(() => expect(bodies("/ingest/remove")).toEqual([{ frames: ["new.png", "mid.png"] }]));
+  expect(bodies("/ingest/delete-files")).toEqual([]);
+  expect(await screen.findByText("Removed 2 picture(s).")).toBeInTheDocument();
+});
+
+test("with 'and from the project folder' Apply checks, warns that it is for good, and erases the files", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  render(<IngestView camera="camA" />);
+  const cards = await screen.findAllByTestId(/^card-/);
+  await userEvent.click(within(cards[0]).getByRole("button", { name: "Delete frame" }));
+  await userEvent.click(screen.getByRole("switch", { name: /and from the project folder/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+  expect(await screen.findByRole("alertdialog")).toHaveTextContent("Delete 1 picture file(s) from disk?");
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("cannot be undone");
+  expect(bodies("/ingest/delete-files")).toEqual([{ frames: ["new.png"], dry_run: true }]);
+  await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: /^Delete 1 file/ }));
+  await waitFor(() => expect(bodies("/ingest/delete-files")).toContainEqual({ frames: ["new.png"], dry_run: false }));
+  expect(bodies("/ingest/remove")).toEqual([]);
+});
+
+test("pictures in a frozen version cannot be erased: an error, no dialog", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  blocked = { blocked: 1, in_versions: 1, in_builds: 0, examples: ["new.png"] };
+  render(<IngestView camera="camA" />);
+  const cards = await screen.findAllByTestId(/^card-/);
+  await userEvent.click(within(cards[0]).getByRole("button", { name: "Delete frame" }));
+  await userEvent.click(screen.getByRole("switch", { name: /and from the project folder/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+  expect(await screen.findByText(/in a frozen version or a model build/)).toBeInTheDocument();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  blocked = { blocked: 0, in_versions: 0, in_builds: 0, examples: [] };
 });

@@ -494,3 +494,11 @@ td.picked, th.picked { background: color-mix(in srgb, var(--accent, #1a73e8) 25%
 .sweep-fields { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; align-items: center; margin-top: 4px; font-size: 12px; }
 .sweep-fields input { width: 100%; min-width: 0; box-sizing: border-box; padding: 3px 4px; font-size: 12px; -moz-appearance: textfield; appearance: textfield; }
 .sweep-fields input::-webkit-inner-spin-button, .sweep-fields input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* FileName (src/FileName.tsx): one line, cut in the middle, the end kept; it never widens its card */
+.file-name { display: flex; min-width: 0; max-width: 100%; white-space: nowrap; }
+.file-name-head { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.file-name-tail { flex: 0 0 auto; }
+.ingest-was { display: flex; gap: 4px; min-width: 0; font-size: 11px; }
+.ingest-marks { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 12.5px; margin: 4px 0; }
+.ingest-marks button { font-size: 12px; padding: 2px 10px; }

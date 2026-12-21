@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, IngestOverviewFrame } from "../api";
 import type { LineNote } from "../chain/lineEffects";
+import { blockedMessage, erase, eraseNote, KEPT } from "../ingestErase";
 import { allKeys, buildMatrix, cellKey, columnKeys, effects, rowKeys, toggleGroup } from "../ingestTable";
 import LineConfirm from "../chain/LineConfirm";
 import DataTable from "../DataTable";
@@ -52,9 +53,9 @@ export default function IngestTable({ camera, revision, onChanged }: { camera: s
       return;
     }
     try {
-      const c = await api.ingestDeleteFiles(camera, diskFrames(action), true); // what is in a frozen version cannot go
-      if (c.blocked > 0) {
-        setError(`${c.blocked} of these picture(s) are in a frozen version or a model build (for example ${c.examples.join(", ")}), so nothing can be deleted. Delete those versions first, or pick other pictures.`);
+      const why = await blockedMessage(camera, diskFrames(action)); // what is in a frozen version cannot go
+      if (why) {
+        setError(why);
         return;
       }
       setError(null);
@@ -71,12 +72,9 @@ export default function IngestTable({ camera, revision, onChanged }: { camera: s
     setPending(null);
     try {
       if (disk) {
-        const r = await api.ingestDeleteFiles(camera, diskFrames(action));
-        setNotice(`Deleted ${r.deleted ?? 0} picture file(s) from disk.`);
-        if (r.failed && r.failed.length > 0) throw new Error(`Could not delete ${r.failed.length} file(s): ${r.failed.slice(0, 3).join("; ")}`);
+        setNotice(await erase(camera, diskFrames(action), true));
       } else if (action === "remove") {
-        const r = await api.ingestRemove(camera, fx.remove);
-        setNotice(`Removed ${r.removed} picture(s).`);
+        setNotice(await erase(camera, fx.remove, false));
       } else if (action === "keep") {
         const r = await api.ingestKeepOnly(camera, fx.keepOnlyKeep);
         setNotice(`Kept ${fx.keepOnlyKeep.length} picture(s), removed ${r.removed}.`);
@@ -98,16 +96,14 @@ export default function IngestTable({ camera, revision, onChanged }: { camera: s
 
   const gone = diskFrames(pending).length;
   const disk = fromDisk && pending !== null && pending !== "back";
-  const FOR_GOOD = ["Erased for good from this camera's folder, with their labels, goldens and mutes.", "Your original folder is not touched.", "This cannot be undone."];
-  const KEPT = "Files, labels and goldens stay; Bring back undoes it.";
   const note: Record<Action, LineNote> = disk
     ? {
-        remove: { title: `Delete ${gone} picture file(s) from disk?`, lines: FOR_GOOD },
-        keep: { title: `Keep ${fx.keepOnlyKeep.length} picture(s) and delete the other ${gone} from disk?`, lines: FOR_GOOD },
+        remove: eraseNote(gone, true),
+        keep: { title: `Keep ${fx.keepOnlyKeep.length} picture(s) and delete the other ${gone} from disk?`, lines: eraseNote(gone, true).lines },
         back: { title: "", lines: [] },
       }
     : {
-        remove: { title: `Remove ${fx.remove.length} picture(s)?`, lines: ["Every module stops seeing them, the bin included.", KEPT] },
+        remove: eraseNote(fx.remove.length, false),
         keep: { title: `Keep only ${fx.keepOnlyKeep.length} picture(s) and remove the other ${fx.keepOnlyRemove.length}?`, lines: [KEPT] },
         back: { title: `Bring back ${fx.bringBack.length} removed picture(s)?`, lines: [] },
       };

@@ -44,7 +44,7 @@ Files in `memory/` and `plans/` may describe earlier workflows. Treat `docs/curr
 - `app/backend/classify_view.py`, `suggest_goldens.py`, `insights.py`, `thumbs.py`: presentation-neutral Classify/Insights logic.
 - `app/frontend/src/`: React + TypeScript UI (`views/`, `classify/`, `api.ts`).
 
-Shared parts: a table, grid, list or dialog that appears on more than one page is one shared component, never a second copy. Tables are `app/frontend/src/DataTable.tsx` (the global look is in `styles.css`); the picture grid is the one shared Grid; the picture overlay is `classify/PictureViewer.tsx`. Before writing any new table or grid, look for the shared one and use it; if it lacks something, extend it. A page still using its own `<table>` is a debt to pay down, not a pattern to copy.
+Shared parts: a table, grid, list or dialog that appears on more than one page is one shared component, never a second copy. Tables are `app/frontend/src/DataTable.tsx` (the global look is in `styles.css`); the picture grid is the one shared Grid; the picture overlay is `classify/PictureViewer.tsx`. A file name on a card or in a list is `src/FileName.tsx` (one line, cut in the middle, the end kept), never a bare text node. Before writing any new table or grid, look for the shared one and use it; if it lacks something, extend it. A page still using its own `<table>` is a debt to pay down, not a pattern to copy.
 
 Keep domain logic out of API routers and React components when practical.
 Domain modules use flat imports (`import labels`) with `app/backend` on `sys.path`.

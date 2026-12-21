@@ -2,6 +2,9 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, IngestedFrame, IngestResult } from "../api";
 import { daysOf, inPeriod, Period, timeOf } from "../ingestDays";
 import IngestTable from "./IngestTable";
+import LineConfirm from "../chain/LineConfirm";
+import FileName from "../FileName";
+import { blockedMessage, erase, eraseNote } from "../ingestErase";
 import ValueGrid from "./ValueGrid";
 import { useJob } from "../useJob";
 import MessageBar from "../MessageBar";
@@ -48,6 +51,10 @@ export default function IngestView({ camera, onBack }: Props) {
   const [period, setPeriod] = useState<Period>("all");
   const [newestFirst, setNewestFirst] = useState(true);
   const [tableRevision, setTableRevision] = useState(0);
+  // Pictures marked for deletion in the grid (Delete key on a card), applied together from the bar above it.
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+  const [fromFolder, setFromFolder] = useState(false); // also erase the files from the project folder (else only take them out of the project)
+  const [confirming, setConfirming] = useState(false);
   const job = useJob<IngestResult & { tracked?: number }>(jobId);
   const running = jobId !== null && (job === null || job.status === "queued" || job.status === "running");
 
@@ -69,8 +76,54 @@ export default function IngestView({ camera, onBack }: Props) {
     setError(null);
     setPictures(null);
     setPeriod("all");
+    setMarked(new Set());
+    setFromFolder(false);
+    setConfirming(false);
     refreshCount();
   }, [camera, refreshCount]);
+
+  useEffect(() => {
+    if (!pictures) return;
+    const here = new Set(pictures.map((f) => f.frame));
+    setMarked((m) => (m.size === 0 || [...m].every((f) => here.has(f)) ? m : new Set([...m].filter((f) => here.has(f)))));
+  }, [pictures]);
+
+  const mark = useCallback((frame: string, on: boolean) => {
+    setMarked((m) => {
+      const next = new Set(m);
+      if (on) next.add(frame);
+      else next.delete(frame);
+      return next;
+    });
+  }, []);
+
+  async function askApply() {
+    if (marked.size === 0) return;
+    if (!fromFolder) return setConfirming(true);
+    try {
+      const why = await blockedMessage(camera, [...marked]); // what is in a frozen version cannot go
+      if (why) return setError(why);
+      setError(null);
+      setConfirming(true);
+    } catch (e) {
+      setError(msg(e));
+    }
+  }
+
+  async function apply() {
+    const frames = [...marked];
+    setConfirming(false);
+    try {
+      setNotice(await erase(camera, frames, fromFolder));
+      setError(null);
+      setFromFolder(false);
+    } catch (e) {
+      setError(msg(e));
+    }
+    setMarked(new Set());
+    refreshCount();
+    setTableRevision((r) => r + 1);
+  }
 
   useEffect(() => {
     if (job?.status === "done") {
@@ -243,16 +296,50 @@ export default function IngestView({ camera, onBack }: Props) {
             </label>
             <span className="muted">{shown.length} picture{shown.length === 1 ? "" : "s"}</span>
           </div>
+          <div className="ingest-marks" role="group" aria-label="Pictures marked for deletion">
+            <span>
+              <strong>{marked.size}</strong> marked for deletion <span className="muted">(hover a picture and press Delete, or hold Delete and sweep)</span>
+            </span>
+            <label title="Take the marked pictures out of the project: every module stops seeing them; Bring back undoes it">
+              <input type="checkbox" checked disabled={fromFolder} readOnly /> Delete from the project
+            </label>
+            <label title="Also erase the files in this camera's folder, for good. Your original folder is not touched.">
+              <input type="checkbox" role="switch" checked={fromFolder} onChange={(e) => setFromFolder(e.target.checked)} /> and from the project folder
+            </label>
+            <button type="button" disabled={marked.size === 0} onClick={() => void askApply()}>
+              Apply
+            </button>
+            <button type="button" disabled={marked.size === 0} onClick={() => setMarked(new Set())}>
+              Clear marks
+            </button>
+          </div>
           <ValueGrid
             camera={camera}
             rows={shown.map((f) => ({ frame: f.frame, value: null, name: f.name, created: f.created }))}
+            marking={{ marked, onMark: mark }}
             info={(r) => (
-              <span title={r.name && r.name !== r.frame ? `came in as ${r.name}` : undefined}>
-                ingested <strong>{r.created ? timeOf(r.created) : "?"}</strong>
-                {r.name && r.name !== r.frame && <span className="muted"> · was {r.name}</span>}
-              </span>
+              <>
+                <span>
+                  ingested <strong>{r.created ? timeOf(r.created) : "?"}</strong>
+                </span>
+                {r.name && r.name !== r.frame && (
+                  <div className="muted ingest-was" title={`came in as ${r.name}`}>
+                    <span>was</span>
+                    <FileName name={r.name} />
+                  </div>
+                )}
+              </>
             )}
           />
+          {confirming && (
+            <LineConfirm
+              label="Confirm"
+              notes={[eraseNote(marked.size, fromFolder)]}
+              confirmLabel={fromFolder ? `Delete ${marked.size} file(s) from disk` : `Remove ${marked.size}`}
+              onConfirm={() => void apply()}
+              onCancel={() => setConfirming(false)}
+            />
+          )}
         </>
       )}
 

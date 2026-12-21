@@ -1,3 +1,4 @@
+import FileName from "../FileName";
 import { sampleLabel } from "../samples";
 import { CardData, frameImageUrl, pictureVersionParam } from "../api";
 import { methodTag } from "../methodTags";
@@ -39,6 +40,11 @@ interface Props {
   onOpen?: () => void;
   /** Small neutral badge under the file name, e.g. an outlier score. */
   caption?: string;
+  /** A line under the file name where a page has its own text (Ingest: when it came in), instead of a badge. */
+  line?: React.ReactNode;
+  /** The hover texts of the delete and restore buttons, for a page where the delete mark means something else than the camera-wide delete. */
+  deleteHint?: string;
+  restoreHint?: string;
   /** Classify only: open "Find similar" with this (labeled) frame as the seed. */
   onSimilar?: () => void;
   /** The picture the card shows instead of the feature's cut-out (the measuring pages show the whole picture). */
@@ -71,7 +77,7 @@ const badge = (bg: string): React.CSSProperties => ({
  */
 export const MAX_SHORTCUT_CLASSES = 9;
 
-export default function Card({ camera, feature, pictureFeature, classes, labeling = true, goldens = labeling, deleting = true, muteScope = "this Dedup box", methods, card, busy, onLabel, onGolden, onDelete, onMute, onRestore, canRestore = true, isRep, onSetRep, fullSize, onOpen, caption, onSimilar, thumb, edgeColor, extra }: Props) {
+export default function Card({ camera, feature, pictureFeature, classes, labeling = true, goldens = labeling, deleting = true, muteScope = "this Dedup box", methods, card, busy, onLabel, onGolden, onDelete, onMute, onRestore, canRestore = true, isRep, onSetRep, fullSize, onOpen, caption, line, deleteHint, restoreHint, onSimilar, thumb, edgeColor, extra }: Props) {
   const { frame, label, golden, deleted, bars, leanings, cluster, edge, measure } = card;
   // Search results only: a picture outside this ROI's scope gets a red frame and cannot be labeled here until its
   // product fits (open it to change the product); a muted one gets a dark grey dashed frame.
@@ -286,7 +292,9 @@ export default function Card({ camera, feature, pictureFeature, classes, labelin
         )
       )}
 
-      <div title={frame} style={{ fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{frame.slice(0, 22)}</div>
+      <div style={{ fontSize: 12, minWidth: 0 }}><FileName name={frame} /></div>
+
+      {line && <div style={{ margin: "2px 0", fontSize: 13, minWidth: 0 }}>{line}</div>}
 
       {edge && (
         <div style={{ margin: "2px 0 4px", fontSize: 10 }} data-testid="edge-badge">
@@ -409,10 +417,10 @@ export default function Card({ camera, feature, pictureFeature, classes, labelin
           disabled={busy || (deleted && !canRestore)}
           title={
             deleted
-              ? canRestore
+              ? restoreHint ?? (canRestore
                 ? "Restore this frame — it comes back into view across every ROI on this camera."
-                : "Deleted. Restore it in Classify, under Show: Deleted."
-              : "Soft-delete (camera-wide; shortcut: hover and press Delete, or hold Delete and move over unlabeled cards). The file stays on disk; Show: Deleted lists it again."
+                : "Deleted. Restore it in Classify, under Show: Deleted.")
+              : deleteHint ?? "Soft-delete (camera-wide; shortcut: hover and press Delete, or hold Delete and move over unlabeled cards). The file stays on disk; Show: Deleted lists it again."
           }
           onClick={deleted ? onRestore : onDelete}
         >
