@@ -9,6 +9,7 @@ export default function LineConfirm({
   notes,
   confirmLabel,
   cancelLabel = "Cancel",
+  danger = true,
   label = "Confirm line change",
   onConfirm,
   onCancel,
@@ -16,6 +17,8 @@ export default function LineConfirm({
   notes: LineNote[];
   confirmLabel: string;
   cancelLabel?: string;
+  /** The confirm button is red (the default); false for a harmless action. */
+  danger?: boolean;
   /** The dialog's accessible name. */
   label?: string;
   onConfirm: () => void;
@@ -53,7 +56,7 @@ export default function LineConfirm({
           </div>
         ))}
         <div className="line-confirm-buttons">
-          <button type="button" className="danger" onClick={onConfirm} autoFocus>
+          <button type="button" className={danger ? "danger" : undefined} onClick={onConfirm} autoFocus>
             {confirmLabel} <span className="muted">Enter</span>
           </button>
           <button type="button" onClick={onCancel}>

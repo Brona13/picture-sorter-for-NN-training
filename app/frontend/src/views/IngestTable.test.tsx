@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import IngestTable from "./IngestTable";
@@ -54,7 +54,7 @@ test("picking a size row and pressing Remove asks first, then removes exactly th
   await user.click(screen.getByRole("button", { name: "Remove picked" }));
   expect(screen.getByRole("alertdialog")).toHaveTextContent("Remove 1 picture(s)?");
   expect(calls.some((c) => c.url.endsWith("/ingest/remove"))).toBe(false); // nothing yet
-  await user.click(screen.getByRole("button", { name: "Remove" }));
+  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: /^Remove/ }));
   await waitFor(() => expect(calls.find((c) => c.url.endsWith("/ingest/remove"))?.body).toEqual({ frames: ["c"] }));
   expect(onChanged).toHaveBeenCalled();
 });
@@ -65,11 +65,11 @@ test("Keep only picked sends the picked pictures; Bring back sends the removed o
   await user.click(screen.getByRole("button", { name: "Pick day 2026-10-20" }));
   await user.click(screen.getByRole("button", { name: "Keep only picked" }));
   expect(screen.getByRole("alertdialog")).toHaveTextContent("Keep only 1 picture(s) and remove the other 2?");
-  await user.click(screen.getByRole("button", { name: "Keep only these" }));
+  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: /^Keep only these/ }));
   await waitFor(() => expect(calls.find((c) => c.url.endsWith("/ingest/keep-only"))?.body).toEqual({ frames: ["a"] }));
   await user.click(await screen.findByRole("button", { name: "Pick day 2026-10-21" }));
   await user.click(screen.getByRole("button", { name: "Bring back picked" }));
-  await user.click(screen.getByRole("button", { name: "Bring back" }));
+  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: /^Bring back/ }));
   await waitFor(() => expect(calls.find((c) => c.url.endsWith("/ingest/bring-back"))?.body).toEqual({ frames: ["d"] }));
 });
 
@@ -78,7 +78,7 @@ test("Cancel leaves everything as it is", async () => {
   await show();
   await user.click(screen.getByRole("button", { name: "Pick everything" }));
   await user.click(screen.getByRole("button", { name: "Remove picked" }));
-  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: /^Cancel/ }));
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(calls.some((c) => c.method === "POST")).toBe(false);
 });
@@ -101,7 +101,7 @@ test("with the disk switch on, Remove warns, checks first, and then deletes the 
   expect(screen.getByRole("alertdialog")).toHaveTextContent("Delete 2 picture file(s) from disk?");
   expect(screen.getByRole("alertdialog")).toHaveTextContent("cannot be undone");
   expect(calls.filter((c) => c.url.endsWith("/ingest/delete-files")).map((c) => c.body.dry_run)).toEqual([true]); // only the check so far
-  await user.click(screen.getByRole("button", { name: "Delete 2 file(s) from disk" }));
+  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: /^Delete 2 file\(s\) from disk/ }));
   await waitFor(() => expect(calls.filter((c) => c.url.endsWith("/ingest/delete-files")).map((c) => c.body)).toEqual([
     { frames: ["c", "d"], dry_run: true },
     { frames: ["c", "d"], dry_run: false },
@@ -118,19 +118,34 @@ test("Keep only picked with the switch on deletes the pictures outside the picke
   await user.click(screen.getByRole("button", { name: "Pick day 2026-10-20" }));
   await user.click(screen.getByRole("button", { name: "Keep only picked" }));
   expect(screen.getByRole("alertdialog")).toHaveTextContent("Keep 1 picture(s) and delete the other 2 from disk?");
-  await user.click(screen.getByRole("button", { name: "Delete 2 file(s) from disk" }));
+  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: /^Delete 2 file\(s\) from disk/ }));
   await waitFor(() => expect(calls.find((c) => c.url.endsWith("/ingest/delete-files") && !c.body.dry_run)?.body.frames).toEqual(["b", "c"]));
 });
 
-test("pictures in a frozen version block the deletion and the button stays off", async () => {
+test("pictures in a frozen version block the deletion: an error says so and no dialog opens", async () => {
   const user = userEvent.setup();
   blocked = { blocked: 1, in_versions: 1, in_builds: 0, examples: ["c"] };
   await show();
   await switchOn(user);
   await user.click(screen.getByRole("button", { name: "Pick everything" }));
   await user.click(screen.getByRole("button", { name: "Remove picked" }));
-  expect(screen.getByRole("alert")).toHaveTextContent("1 of these picture(s) are in a frozen version or a model build");
-  expect(screen.getByRole("button", { name: /Delete \d+ file\(s\) from disk/ })).toBeDisabled();
+  expect(await screen.findByText(/1 of these picture\(s\) are in a frozen version or a model build/)).toBeInTheDocument();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(calls.filter((c) => c.url.endsWith("/ingest/delete-files")).every((c) => c.body.dry_run)).toBe(true);
+});
+
+test("the confirmation is an overlay: Esc cancels, Enter confirms", async () => {
+  const user = userEvent.setup();
+  await show();
+  await user.click(screen.getByRole("button", { name: "Pick size 640 × 480" }));
+  await user.click(screen.getByRole("button", { name: "Remove picked" }));
+  expect(screen.getByRole("alertdialog")).toHaveAttribute("aria-modal", "true");
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(calls.some((c) => c.method === "POST")).toBe(false);
+  await user.click(screen.getByRole("button", { name: "Remove picked" }));
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(calls.find((c) => c.url.endsWith("/ingest/remove"))?.body).toEqual({ frames: ["c"] }));
 });
 
 test("Bring back ignores the disk switch", async () => {

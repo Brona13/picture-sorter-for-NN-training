@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, IngestDiskDelete, IngestOverviewFrame } from "../api";
+import { api, IngestOverviewFrame } from "../api";
+import type { LineNote } from "../chain/lineEffects";
 import { allKeys, buildMatrix, cellKey, columnKeys, effects, rowKeys, toggleGroup } from "../ingestTable";
+import LineConfirm from "../chain/LineConfirm";
+import DataTable from "../DataTable";
 import MessageBar from "../MessageBar";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -18,8 +21,7 @@ export default function IngestTable({ camera, revision, onChanged }: { camera: s
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState<Action | null>(null);
   const [fromDisk, setFromDisk] = useState(false);
-  const [check, setCheck] = useState<IngestDiskDelete | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+    const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -30,7 +32,6 @@ export default function IngestTable({ camera, revision, onChanged }: { camera: s
     setSelected(new Set());
     setPending(null);
     setFromDisk(false);
-    setCheck(null);
     setNotice(null);
     load();
   }, [camera, revision, load]);
@@ -47,12 +48,15 @@ export default function IngestTable({ camera, revision, onChanged }: { camera: s
 
   const ask = async (action: Action) => {
     if (!(fromDisk && action !== "back")) {
-      setCheck(null);
       setPending(action);
       return;
     }
     try {
-      setCheck(await api.ingestDeleteFiles(camera, diskFrames(action), true)); // what is in a frozen version cannot go
+      const c = await api.ingestDeleteFiles(camera, diskFrames(action), true); // what is in a frozen version cannot go
+      if (c.blocked > 0) {
+        setError(`${c.blocked} of these picture(s) are in a frozen version or a model build (for example ${c.examples.join(", ")}), so nothing can be deleted. Delete those versions first, or pick other pictures.`);
+        return;
+      }
       setError(null);
       setPending(action);
     } catch (e) {
@@ -65,7 +69,6 @@ export default function IngestTable({ camera, revision, onChanged }: { camera: s
     const action = pending;
     const disk = fromDisk && action !== "back";
     setPending(null);
-    setCheck(null);
     try {
       if (disk) {
         const r = await api.ingestDeleteFiles(camera, diskFrames(action));
@@ -95,78 +98,77 @@ export default function IngestTable({ camera, revision, onChanged }: { camera: s
 
   const gone = diskFrames(pending).length;
   const disk = fromDisk && pending !== null && pending !== "back";
-  const text: Record<Action, string> = disk
+  const FOR_GOOD = ["Erased for good from this camera's folder, with their labels, goldens and mutes.", "Your original folder is not touched.", "This cannot be undone."];
+  const KEPT = "Files, labels and goldens stay; Bring back undoes it.";
+  const note: Record<Action, LineNote> = disk
     ? {
-        remove: `Delete ${gone} picture file(s) from disk? They are erased for good from this camera's folder, together with their labels, goldens and mutes. Your original folder is not touched. This cannot be undone.`,
-        keep: `Keep ${fx.keepOnlyKeep.length} picture(s) and delete the other ${gone} from disk? They are erased for good from this camera's folder, together with their labels, goldens and mutes. Your original folder is not touched. This cannot be undone.`,
-        back: "",
+        remove: { title: `Delete ${gone} picture file(s) from disk?`, lines: FOR_GOOD },
+        keep: { title: `Keep ${fx.keepOnlyKeep.length} picture(s) and delete the other ${gone} from disk?`, lines: FOR_GOOD },
+        back: { title: "", lines: [] },
       }
     : {
-        remove: `Remove ${fx.remove.length} picture(s)? Every module stops seeing them, the bin included. Files, labels and goldens stay; Bring back undoes it.`,
-        keep: `Keep only ${fx.keepOnlyKeep.length} picture(s) and remove the other ${fx.keepOnlyRemove.length}? Files, labels and goldens stay; Bring back undoes it.`,
-        back: `Bring back ${fx.bringBack.length} removed picture(s)?`,
+        remove: { title: `Remove ${fx.remove.length} picture(s)?`, lines: ["Every module stops seeing them, the bin included.", KEPT] },
+        keep: { title: `Keep only ${fx.keepOnlyKeep.length} picture(s) and remove the other ${fx.keepOnlyRemove.length}?`, lines: [KEPT] },
+        back: { title: `Bring back ${fx.bringBack.length} removed picture(s)?`, lines: [] },
       };
   const picked = selected.size > 0;
   const canRemove = picked && (fromDisk ? diskFrames("remove").length > 0 : fx.remove.length > 0);
   const canKeep = picked && fx.keepOnlyKeep.length > 0 && fx.keepOnlyRemove.length > 0;
-  const blocked = disk && check !== null && check.blocked > 0;
 
   return (
     <div className="ingest-table" data-testid="ingest-table">
       <MessageBar kind="error" text={error} onClose={() => setError(null)} />
       <MessageBar kind="info" text={notice} onClose={() => setNotice(null)} />
       <div className="ingest-layout">
-      <div className="table-scroll">
-        <table aria-label="Pictures by size and day">
-          <thead>
-            <tr>
-              <th>
-                <button type="button" className="pick" aria-label="Pick everything" onClick={() => setSelected((s) => toggleGroup(s, allKeys(matrix)))}>
-                  All
+      <DataTable<string>
+        label="Pictures by size and day"
+        rows={matrix.sizes}
+        rowKey={(size) => size}
+        columns={[
+          {
+            key: "size",
+            rowHeader: true,
+            header: (
+              <button type="button" className="pick" aria-label="Pick everything" onClick={() => setSelected((s) => toggleGroup(s, allKeys(matrix)))}>
+                All
+              </button>
+            ),
+            cell: (size) => (
+              <button type="button" className="pick" aria-label={`Pick size ${size}`} onClick={() => setSelected((s) => toggleGroup(s, rowKeys(matrix, size)))}>
+                {size}
+              </button>
+            ),
+          },
+          ...matrix.days.map((d) => ({
+            key: d,
+            num: true,
+            header: (
+              <button type="button" className="pick" aria-label={`Pick day ${d}`} onClick={() => setSelected((s) => toggleGroup(s, columnKeys(matrix, d)))}>
+                {d}
+              </button>
+            ),
+            cellClass: (size: string) => (!matrix.cells.has(cellKey(size, d)) ? "muted" : selected.has(cellKey(size, d)) ? "picked" : undefined),
+            cell: (size: string) => {
+              const key = cellKey(size, d);
+              const cell = matrix.cells.get(key);
+              if (!cell) return "·";
+              const on = selected.has(key);
+              return (
+                <button
+                  type="button"
+                  aria-pressed={on}
+                  aria-label={`${size} on ${d}: ${cell.active.length} in use${cell.removed.length ? `, ${cell.removed.length} removed` : ""}`}
+                  className="ingest-cell"
+                  onClick={() => setSelected((s) => toggleGroup(s, [key]))}
+                >
+                  {cell.active.length}
+                  {cell.removed.length > 0 && <span className="muted"> +{cell.removed.length} removed</span>}
                 </button>
-              </th>
-              {matrix.days.map((d) => (
-                <th key={d} className="num">
-                  <button type="button" className="pick" aria-label={`Pick day ${d}`} onClick={() => setSelected((s) => toggleGroup(s, columnKeys(matrix, d)))}>
-                    {d}
-                  </button>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {matrix.sizes.map((size) => (
-              <tr key={size}>
-                <th scope="row">
-                  <button type="button" className="pick" aria-label={`Pick size ${size}`} onClick={() => setSelected((s) => toggleGroup(s, rowKeys(matrix, size)))}>
-                    {size}
-                  </button>
-                </th>
-                {matrix.days.map((d) => {
-                  const key = cellKey(size, d);
-                  const cell = matrix.cells.get(key);
-                  if (!cell) return <td key={d} className="num muted">·</td>;
-                  const on = selected.has(key);
-                  return (
-                    <td key={d} className={on ? "num picked" : "num"}>
-                      <button
-                        type="button"
-                        aria-pressed={on}
-                        aria-label={`${size} on ${d}: ${cell.active.length} in use${cell.removed.length ? `, ${cell.removed.length} removed` : ""}`}
-                        className="ingest-cell"
-                        onClick={() => setSelected((s) => toggleGroup(s, [key]))}
-                      >
-                        {cell.active.length}
-                        {cell.removed.length > 0 && <span className="muted"> +{cell.removed.length} removed</span>}
-                      </button>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+              );
+            },
+          })),
+        ]}
+      />
       <div className="ingest-actions" aria-label="Actions on the picked cells">
         <span className="muted">{picked ? `${selected.size} cell(s) picked` : "Pick cells, a size row or a day column."}</span>
         <button type="button" disabled={!canRemove} onClick={() => void ask("remove")}>
@@ -186,21 +188,14 @@ export default function IngestTable({ camera, revision, onChanged }: { camera: s
       </div>
       </div>
       {pending && (
-        <div className="chain-delete" role="alertdialog" aria-label="Confirm">
-          <p>{text[pending]}</p>
-          {blocked && check && (
-            <p role="alert">
-              {check.blocked} of these picture(s) are in a frozen version or a model build (for example {check.examples.join(", ")}), so nothing can be
-              deleted. Delete those versions first, or pick other pictures.
-            </p>
-          )}
-          <div className="line-confirm-buttons">
-            <button type="button" className={pending === "back" ? undefined : "danger"} disabled={blocked} onClick={() => void run()}>
-              {disk ? `Delete ${gone} file(s) from disk` : pending === "remove" ? "Remove" : pending === "keep" ? "Keep only these" : "Bring back"}
-            </button>
-            <button type="button" onClick={() => { setPending(null); setCheck(null); }}>Cancel</button>
-          </div>
-        </div>
+        <LineConfirm
+          label="Confirm"
+          notes={[note[pending]]}
+          danger={pending !== "back"}
+          confirmLabel={disk ? `Delete ${gone} file(s) from disk` : pending === "remove" ? "Remove" : pending === "keep" ? "Keep only these" : "Bring back"}
+          onConfirm={() => void run()}
+          onCancel={() => setPending(null)}
+        />
       )}
     </div>
   );

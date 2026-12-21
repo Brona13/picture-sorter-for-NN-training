@@ -325,8 +325,17 @@ button[aria-pressed="true"] { background: var(--info-bg); color: var(--info-fg);
 .flow-band-edge { width: 8px; margin: 0 -5px; cursor: col-resize; pointer-events: auto; touch-action: none; }
 .flow-zoom-sel { position: absolute; top: 0; bottom: 0; background: rgba(60, 120, 220, 0.18); border-left: 1px solid #3c78dc; border-right: 1px solid #3c78dc; pointer-events: none; }
 .flow-histogram { user-select: none; }
-.ingest-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; max-width: 900px; }
-.ingest-box { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.ingest-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px; max-width: 1000px; }
+.ingest-box { border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.ingest-page h2 { margin-bottom: 6px; }
+.ingest-page h3 { margin: 12px 0 4px; }
+.ingest-page p { margin: 4px 0; }
+.ingest-intro { font-size: 13px; }
+.ingest-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ingest-row input:not([type="file"]) { flex: 1 1 200px; min-width: 160px; }
+.ingest-table th, .ingest-table td { padding: 2px 8px; font-size: 12.5px; }
+.ingest-table table { margin: 0; }
+.ingest-table .message-bar, .ingest-table [role="status"] { margin: 4px 0; }
 .ingest-box h4 { margin: 0; }
 .ingest-box .ingest-what { margin: 0; font-size: 12px; }
 .ingest-layout { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
@@ -399,9 +408,9 @@ button[aria-pressed="true"] { background: var(--info-bg); color: var(--info-fg);
 .chain-evaluation { display: block; margin-top: 8px; }
 
 /* Ingest table: sizes by days (v1.96.0). */
-/* The Ingest table takes the app's table look (th/td above); only the pick buttons are its own */
-.ingest-table td.num, .ingest-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
-.ingest-table td.picked { background: color-mix(in srgb, var(--accent, #1a73e8) 25%, var(--panel)); }
+/* DataTable (the app's one table, src/DataTable.tsx): numbers and a marked cell, on top of the global table look above */
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.picked, th.picked { background: color-mix(in srgb, var(--accent, #1a73e8) 25%, var(--panel)); }
 .ingest-table button.pick, .ingest-table button.ingest-cell { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; }
 .ingest-table button.pick:hover, .ingest-table button.ingest-cell:hover { text-decoration: underline; }
 .ingest-table button.ingest-cell { width: 100%; }

@@ -44,6 +44,8 @@ Files in `memory/` and `plans/` may describe earlier workflows. Treat `docs/curr
 - `app/backend/classify_view.py`, `suggest_goldens.py`, `insights.py`, `thumbs.py`: presentation-neutral Classify/Insights logic.
 - `app/frontend/src/`: React + TypeScript UI (`views/`, `classify/`, `api.ts`).
 
+Shared parts: a table, grid, list or dialog that appears on more than one page is one shared component, never a second copy. Tables are `app/frontend/src/DataTable.tsx` (the global look is in `styles.css`); the picture grid is the one shared Grid; the picture overlay is `classify/PictureViewer.tsx`. Before writing any new table or grid, look for the shared one and use it; if it lacks something, extend it. A page still using its own `<table>` is a debt to pay down, not a pattern to copy.
+
 Keep domain logic out of API routers and React components when practical.
 Domain modules use flat imports (`import labels`) with `app/backend` on `sys.path`.
 
@@ -75,8 +77,8 @@ What Claude delivers depends on the machine the user works on:
 
 | Machine | Frontend | Claude delivers |
 |---|---|---|
-| Home Linux workstation | npm installed; the user runs `./run.sh build`, then `./run.sh` | the patch only, no dist zip |
-| Work Windows laptop | no Node.js/npm | the patch plus `frontend-dist-vX.Y.Z.zip`, built by Claude, whenever frontend code changed (backend-only changes need no zip) |
+| Home Linux workstation | npm installed; the user runs `./run.sh build`, then `./run.sh` | the patch only, no dist archive |
+| Work Windows laptop | no Node.js/npm | the patch plus `frontend-dist-vX.Y.Z.tar.gz` (never `.zip`: zip downloads are blocked on his side), built by Claude, whenever frontend code changed (backend-only changes need no archive) |
 
 Ask which machine he is on if it is not clear. Per-machine details (proxy, SSH, paths) are in `docs/machines.md`.
 

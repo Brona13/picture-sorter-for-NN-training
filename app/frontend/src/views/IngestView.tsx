@@ -129,12 +129,10 @@ export default function IngestView({ camera, onBack }: Props) {
       )}
       <MessageBar kind="error" text={error} onClose={() => setError(null)} />
       <MessageBar kind="info" text={notice} onClose={() => setNotice(null)} />
-      <p className="muted">
-        Everything for bringing pictures in. Duplicates are detected by file <strong>content</strong> (not filename), so the same picture is never ingested twice. Source pictures are never changed.
-      </p>
-      <p>
+      <p className="ingest-intro">
         Frames in this camera: {frameCount ?? "…"}
         {latest && <span className="muted"> · last ingested {latest}</span>}
+        <span className="muted"> · Duplicates are found by file <strong>content</strong>, not filename. Source pictures are never changed.</span>
       </p>
 
       <h3>1 · Add pictures</h3>
@@ -142,23 +140,22 @@ export default function IngestView({ camera, onBack }: Props) {
         <form onSubmit={onUpload} className="ingest-box">
           <h4>Upload files</h4>
           <p className="muted ingest-what">Pictures from your browser: a few at a time, chosen or dropped here.</p>
-          <label>
-            Drop or browse images{" "}
-            <input type="file" multiple accept={ACCEPT} disabled={running} onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
-          </label>
-          <button type="submit" disabled={running}>
-            ➕ Add frames
-          </button>
+          <div className="ingest-row">
+            <input type="file" multiple accept={ACCEPT} aria-label="Drop or browse images" disabled={running} onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+            <button type="submit" disabled={running}>
+              ➕ Add frames
+            </button>
+          </div>
         </form>
         <form onSubmit={onFolder} className="ingest-box">
           <h4>Import a folder</h4>
           <p className="muted ingest-what">Every picture in one folder on this computer, in one go. The way to bring in many pictures.</p>
-          <label>
-            Folder path on this computer <input value={folder} onChange={(e) => setFolder(e.target.value)} />
-          </label>
-          <button type="submit" disabled={running}>
-            Import folder
-          </button>
+          <div className="ingest-row">
+            <input value={folder} aria-label="Folder path on this computer" placeholder="Folder path on this computer" onChange={(e) => setFolder(e.target.value)} />
+            <button type="submit" disabled={running}>
+              Import folder
+            </button>
+          </div>
         </form>
       </div>
 
@@ -210,10 +207,9 @@ export default function IngestView({ camera, onBack }: Props) {
       )}
 
       <h3>2 · Sizes and days: keep or remove</h3>
-      <p className="muted">
-        Pictures by size (rows) and by the day they came in (columns). Pick what you want to work on and keep only that, or remove what you do not.
-        A removed picture is hidden in every module; its file, labels and goldens stay and you can bring it back here.
-        To erase pictures for good, switch on <em>Also delete the files from disk</em> next to the buttons.
+      <p className="muted ingest-what">
+        Pick sizes (rows), days (columns) or single cells, then remove them, keep only them, or bring them back. A removed picture is hidden in every module and can
+        be brought back. To erase pictures for good, switch on <em>Also delete the files from disk</em>.
       </p>
       <IngestTable camera={camera} revision={tableRevision} onChanged={refreshCount} />
 
