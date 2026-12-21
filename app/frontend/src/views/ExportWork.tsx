@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { api, DsExportFields, DsExportReport, ExportContradictions, ExportLatest, ExportLeftOut, ExportReport, ExportState, FlowExport, FlowNodeDetail, frameThumbUrl } from "../api";
 import CopyButton from "../CopyButton";
 import { isDefaultVersionName, versionLabel } from "../versionLabel";
+import FileName from "../FileName";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -171,7 +172,7 @@ export default function ExportWork({ camera, nodeId, detail, setDetail, onError,
             {contra.items.map((i) => (
               <li key={i.frame} data-testid={`contradiction-${i.frame}`} style={{ border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 6, background: "var(--panel)", minWidth: 0 }}>
                 <img src={frameThumbUrl(camera, i.frame)} alt={i.frame} loading="lazy" style={{ width: "100%", display: "block" }} />
-                <div style={{ fontSize: 12, wordBreak: "break-all", margin: "4px 0 2px" }}>{i.frame}</div>
+                <div style={{ fontSize: 12, margin: "4px 0 2px", minWidth: 0 }}><FileName name={i.frame} /></div>
                 {i.stale && <div className="flow-missing" style={{ fontSize: 12 }}>The answers changed: decide again</div>}
                 <div role="group" aria-label={`Decision for ${i.frame}`} style={{ display: "flex", gap: 4 }}>
                   <button type="button" aria-pressed={i.decision === "OK"} onClick={() => decide([i.frame], i.decision === "OK" ? null : "OK")}>OK</button>
@@ -208,7 +209,7 @@ export default function ExportWork({ camera, nodeId, detail, setDetail, onError,
                 {left.items.map((i) => (
                   <li key={i.frame} data-testid={`left-out-${i.frame}`} style={{ border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 6, background: "var(--panel)", minWidth: 0 }}>
                     <img src={frameThumbUrl(camera, i.frame)} alt={i.frame} loading="lazy" style={{ width: "100%", display: "block" }} />
-                    <div style={{ fontSize: 12, wordBreak: "break-all", margin: "4px 0 2px" }}>{i.frame}</div>
+                    <div style={{ fontSize: 12, margin: "4px 0 2px", minWidth: 0 }}><FileName name={i.frame} /></div>
                     {i.missing.map((m) => <div key={m.feature} className="flow-missing" style={{ fontSize: 12 }}>{m.classifier}: {m.why}</div>)}
                     {Object.keys(i.said).length > 0 && <div className="muted" style={{ fontSize: 12 }}>{Object.entries(i.said).map(([c, l]) => `${c} ${l}`).join(" · ")}</div>}
                   </li>

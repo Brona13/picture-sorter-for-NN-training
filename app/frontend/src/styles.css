@@ -499,3 +499,4 @@ td.picked, th.picked { background: color-mix(in srgb, var(--accent, #1a73e8) 25%
 .file-name-head { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .file-name-tail { flex: 0 0 auto; }
 .ingest-was { display: flex; gap: 4px; min-width: 0; font-size: 11px; }
+.ingest-was > span { flex: 0 0 auto; }

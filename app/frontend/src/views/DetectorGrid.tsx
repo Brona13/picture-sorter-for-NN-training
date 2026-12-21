@@ -4,6 +4,7 @@ import CardGrid from "../classify/CardGrid";
 import { PagerSettings } from "../classify/Pager";
 import { isPageSize } from "../classify/gridSizes";
 import { drawn } from "../pixelCentre";
+import FileName from "../FileName";
 
 const OPTIONS = { per_page_options: [12, 24, 48, 96], cols_options: [3, 4, 5, 6, 8] };
 const STORE = "flow.detectorGrid";
@@ -181,7 +182,7 @@ export default function DetectorGrid({ frames, boxes, targets, current, size, im
                     </svg>
                   )}
                 </button>
-                <div style={{ fontSize: 12, margin: "4px 0 2px", wordBreak: "break-all" }}>{f}</div>
+                <div style={{ fontSize: 12, margin: "4px 0 2px", minWidth: 0 }}><FileName name={f} /></div>
                 {reason?.(f) && <div data-testid={`finding-reason-${f}`} style={{ fontSize: 12, fontWeight: 600 }}>{reason(f)}</div>}
                 <div style={{ fontSize: 12, display: "flex", flexWrap: "wrap", gap: 6 }}>
                   {i.missing.map((t) => <span key={t} className="flow-missing" title={`${t} not found`}>✗ {t}</span>)}

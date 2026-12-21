@@ -10,6 +10,7 @@ import PictureViewer from "../classify/PictureViewer";
 import { useBrowse } from "../classify/useBrowse";
 import VerdictBar from "../VerdictBar";
 import MessageBar from "../MessageBar";
+import FileName from "../FileName";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -103,7 +104,7 @@ function Card({ camera, item, busy, dimmed, onDecide, onOpen }: { camera: string
           ))}
         </span>
       </button>
-      <div style={{ fontSize: 12, margin: "4px 0", wordBreak: "break-all" }}>{item.frame}</div>
+      <div style={{ fontSize: 12, margin: "4px 0", minWidth: 0 }}><FileName name={item.frame} /></div>
       <div style={{ margin: "2px 0" }}>
         <span
           data-testid={`status-${item.frame}`}

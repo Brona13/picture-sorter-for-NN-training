@@ -10,6 +10,7 @@ import { Box, MIN_SIZE } from "../roiGeometry";
 import ShapeCanvas from "../ShapeCanvas";
 import { FIT_VIEW, View, viewForRect } from "../zoomGeometry";
 import type { PictureEdits } from "./pictureEdits";
+import FileName from "../FileName";
 
 const STRIP_WINDOW = 60; // as on the Detector page
 const GRID_OPTIONS = { per_page_options: [12, 24, 48, 96], cols_options: [3, 4, 5, 6, 8] };
@@ -231,7 +232,7 @@ export default function PictureEditsWork({ camera, nodeId, detail, edits, onErro
                   >
                     <img src={thumbUrl(f, 200)} alt="" loading="lazy" style={{ width: "100%", display: "block" }} />
                   </button>
-                  <div style={{ fontSize: 12, margin: "4px 0 2px", wordBreak: "break-all" }}>{f}</div>
+                  <div style={{ fontSize: 12, margin: "4px 0 2px", minWidth: 0 }}><FileName name={f} /></div>
                   <div style={{ fontSize: 12 }}>
                     {missing.has(f) ? <span className="flow-missing">✗ {follow?.target} not found</span> : edge.has(f) ? <span className="flow-missing">past the edge</span> : <span className="muted">✓</span>}
                   </div>
