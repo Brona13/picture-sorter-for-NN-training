@@ -26,6 +26,28 @@ def _kpis(camera: str, pictures: int, rois: int) -> dict:
     return {"pictures": pictures, "labeled": labeled, "goldens": goldens, "versions": versions_n, "rois": rois}
 
 
+# Where a camera's work leaves a time stamp: a picture ingested, a label, golden or deletion, a changed ROI, a version made.
+_ACTIVITY = (
+    ("frames", "created"),
+    ("labels", "updated"),
+    ("goldens", "updated"),
+    ("deleted_frames", "updated"),
+    ("rois", "updated"),
+    ("versions", "created"),
+)
+
+
+def last_used(camera: str) -> float | None:
+    """When somebody last worked on the camera (Unix time): the newest of the stamps above, None for a camera that is empty."""
+    con = db.connect()
+    try:
+        parts = " UNION ALL ".join(f"SELECT MAX({col}) AS t FROM {table} WHERE camera=?" for table, col in _ACTIVITY)
+        row = con.execute(f"SELECT MAX(t) FROM ({parts})", (camera,) * len(_ACTIVITY)).fetchone()
+    finally:
+        con.close()
+    return row[0] if row and row[0] is not None else None
+
+
 @router.get("/overview")
 def overview() -> dict:
     """One light row per camera (the Overview page): its first picture, tags, products and a few counts. No picture is
@@ -45,6 +67,7 @@ def overview() -> dict:
                     "tags": camera_tags.get(camera),
                     "products": datamodel.products(camera),
                     "classify_feature": datamodel.classify_feature(camera),
+                    "last_used": last_used(camera),
                     "kpis": _kpis(camera, len(frames), len(datamodel.load_rois(camera))),
                 }
             )

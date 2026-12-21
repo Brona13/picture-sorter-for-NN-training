@@ -36,3 +36,19 @@ class OverviewApiTests(ApiTestCase):
         frames = write_frames("camA", 3)
         self.client.put("/api/cameras/camA/reference-frame", json={"frame": frames[2]})
         self.assertEqual(self.client.get("/api/overview").json()["cameras"][0]["picture_frame"], frames[2])
+
+    def test_last_used_is_the_newest_work_on_the_camera(self) -> None:
+        frames = write_frames("camA", 2)
+        write_frames("camB", 1)
+        self.client.put("/api/cameras/camA/rois", json={**BOX, "name": "seal"})
+        before = {c["camera"]: c["last_used"] for c in self.client.get("/api/overview").json()["cameras"]}
+        self.assertIsNotNone(before["camA"])  # a ROI was drawn
+        labels.set_label("camA", "seal", frames[0], "OK")
+        after = {c["camera"]: c["last_used"] for c in self.client.get("/api/overview").json()["cameras"]}
+        self.assertGreaterEqual(after["camA"], before["camA"])
+        self.assertEqual(after["camB"], before["camB"])  # untouched
+
+    def test_last_used_is_none_for_a_camera_with_no_work(self) -> None:
+        from api.overview_api import last_used
+
+        self.assertIsNone(last_used("nobody"))

@@ -374,6 +374,8 @@ export interface OverviewCamera {
   tags?: string[];
   products: string[];
   classify_feature: string | null;
+  /** When somebody last worked on the camera (Unix seconds); null for a camera with nothing in it. */
+  last_used?: number | null;
   /** Plain counts: labelled pictures and goldens are summed over the camera's ROIs; versions are the ones not deleted. */
   kpis: { pictures: number; labeled: number; goldens: number; versions: number; rois: number };
 }

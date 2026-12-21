@@ -1,6 +1,8 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, OverviewCamera } from "../api";
 import CameraDelete from "../CameraDelete";
+import { timeOf } from "../ingestDays";
+import { CameraSort, rememberSort, SORTS, sortCameras, storedSort } from "../overviewSort";
 import TagEditor from "../TagEditor";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -63,6 +65,7 @@ export default function OverviewView({
   // Tag filter: a camera must have every included tag and none of the excluded ones.
   const [include, setInclude] = useState<string[]>([]);
   const [exclude, setExclude] = useState<string[]>([]);
+  const [sort, setSort] = useState<CameraSort>(storedSort);
   const [wizard, setWizard] = useState(false);
   const [newName, setNewName] = useState("");
   const [newTags, setNewTags] = useState<string[]>([]);
@@ -127,10 +130,13 @@ export default function OverviewView({
     setInclude((f) => (st === "include" ? f.filter((t) => !same(t, tag)) : st === "off" ? [...f, tag] : f));
     setExclude((f) => (st === "include" ? [...f, tag] : st === "exclude" ? f.filter((t) => !same(t, tag)) : f));
   };
-  const shown = (cams ?? []).filter((c) => {
-    const has = (f: string) => (c.tags ?? []).some((t) => same(t, f));
-    return include.every(has) && !exclude.some(has);
-  });
+  const shown = sortCameras(
+    (cams ?? []).filter((c) => {
+      const has = (f: string) => (c.tags ?? []).some((t) => same(t, f));
+      return include.every(has) && !exclude.some(has);
+    }),
+    sort,
+  );
 
   if (error) return <p role="alert">{error}</p>;
   if (!cams) return <p>Loading…</p>;
@@ -166,6 +172,27 @@ export default function OverviewView({
             </button>
           </span>
         </form>
+      )}
+      {cams.length > 1 && (
+        <p style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <label>
+            Sort by{" "}
+            <select
+              value={sort}
+              onChange={(e) => {
+                const how = e.target.value as CameraSort;
+                setSort(how);
+                rememberSort(how);
+              }}
+            >
+              {SORTS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </p>
       )}
       {tagCounts.length > 0 && (
         <p aria-label="Filter by tag" style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
@@ -226,6 +253,9 @@ export default function OverviewView({
               {cam.products.length > 0 && <span style={chip}>products: {cam.products.join(", ")}</span>}
               <TagEditor tags={cam.tags ?? []} suggestions={allTags} onChange={(t) => void saveTags(cam.camera, t)} label={`Add tag to ${cam.camera}`} />
               <span style={{ flex: 1 }} />
+              <span className="muted" style={{ fontSize: 12 }} title="The latest picture ingested, label, golden, deletion, ROI change or version of this camera">
+                {cam.last_used ? `last used ${timeOf(cam.last_used)}` : "never used"}
+              </span>
               <button
                 aria-pressed={selected}
                 aria-label={`Select camera ${cam.camera}`}

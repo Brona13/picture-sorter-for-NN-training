@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, it, test, vi } from "vitest";
 import OverviewView from "./OverviewView";
 
 function install(cameras: unknown[]) {
@@ -127,4 +127,29 @@ test("New camera wizard creates the camera with its tags and hands over to the a
   await userEvent.click(create);
   await waitFor(() => expect(onCreated).toHaveBeenCalledWith("cam-new"));
   expect(calls.find((c) => c.url === "/api/cameras" && c.method === "POST")!.body).toEqual({ name: "cam new", tags: ["trial"] });
+});
+
+describe("sorting", () => {
+  const order = () => screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+  const two = [
+    { camera: "camB", frame_count: 1, picture_frame: null, products: [], classify_feature: null, last_used: 1_700_000_000, kpis: kpis() },
+    { camera: "camA", frame_count: 1, picture_frame: null, products: [], classify_feature: null, last_used: 1_600_000_000, kpis: kpis() },
+  ];
+  afterEach(() => localStorage.clear());
+
+  it("lists by name at first, and by last used when asked; the day shows on the card", async () => {
+    install(two);
+    render(<OverviewView camera="" onSelectCamera={() => undefined} />);
+    await screen.findByText("camA");
+    expect(order()).toEqual(["camA", "camB"]);
+    await userEvent.selectOptions(screen.getByLabelText(/sort by/i), "used");
+    expect(order()).toEqual(["camB", "camA"]);
+    expect(screen.getAllByText(/last used \d{4}-\d{2}-\d{2}/)).toHaveLength(2);
+  });
+
+  it("says never used for a camera with nothing in it", async () => {
+    install([{ ...two[0], last_used: null }]);
+    render(<OverviewView camera="" onSelectCamera={() => undefined} />);
+    expect(await screen.findByText("never used")).toBeInTheDocument();
+  });
 });
