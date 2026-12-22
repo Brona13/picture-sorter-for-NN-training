@@ -1658,6 +1658,16 @@ export interface ModelDatasets {
   cameras: { camera: string; freezes: ModelFreeze[] }[];
 }
 /** What the user sets for one dataset of a model; empty names and colours get their defaults on the server. */
+/** The background calculation of a camera's embeddings. */
+export interface EmbedAheadState {
+  state: "idle" | "queued" | "running" | "waiting" | "done" | "error" | "unavailable";
+  done: number;
+  total: number;
+  /** The Dedup box being worked on ("dedup:2"), or "". */
+  box: string;
+  error: string | null;
+}
+
 export interface ModelDatasetInput {
   camera: string;
   version_id: number;
@@ -2308,6 +2318,9 @@ export const api = {
       `/cameras/${encodeURIComponent(camera)}/classify/label-frames`,
       post({ feature, frames, cls }),
     ),
+  /** Calculate the camera's missing embeddings in the background (nothing happens when that is already going on). */
+  embedAheadStart: (camera: string) => request<EmbedAheadState>(`/cameras/${encodeURIComponent(camera)}/embeddings/ahead`, { method: "POST" }),
+  embedAheadStatus: (camera: string) => request<EmbedAheadState>(`/cameras/${encodeURIComponent(camera)}/embeddings/ahead`),
   dedupOutliers: (camera: string, feature: string, method: string, k: number) =>
     request<Job<OutlierResult>>(`/cameras/${encodeURIComponent(camera)}/dedup/outliers`, post({ feature, method, k })),
   /** `includeMuted` false maps only the pictures the box has not muted (the Dedup page, v1.173.0); left out, every live picture. */

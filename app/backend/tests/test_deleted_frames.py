@@ -125,6 +125,23 @@ class DeletedFramesTests(ApiTestCase):
         self.assertNotIn(self.frames[0], members)
         self.assertEqual(res["summary"]["total"], 5)
 
+    def test_a_deleted_picture_is_not_in_the_box_what_it_passes_on_or_what_is_calculated_ahead(self) -> None:
+        import db  # noqa: PLC0415
+        from api import embed_ahead_api  # noqa: PLC0415
+
+        gone = self.frames[0]
+        self.delete_bulk([gone])
+        self.assertNotIn(gone, flow.node_frames(CAM, BOX))  # what the box works on
+        graph = flow.load_graph(CAM)
+        self.assertNotIn(gone, flow.ref_frames(CAM, graph, {"from": BOX}, set(self.frames)))  # what it hands to the next box
+        self.assertNotIn(gone, flow.ref_frames(CAM, graph, {"from": BOX}, set(self.frames) - {gone}))
+        self.assertNotIn(gone, dedup.live_frames(CAM, BOX))
+        with mock.patch.object(embed_ahead_api.methods_config, "active_backbones", return_value=["resnet50"]):
+            plan = embed_ahead_api._plan(CAM)
+        self.assertTrue(plan)
+        self.assertTrue(all(gone not in frames for _, _, frames in plan))
+        self.assertIn(gone, db.deleted_frames_of(CAM))  # the information stays: it is counted as deleted
+
     def test_deleting_after_clustering_reclusters_the_held_result(self) -> None:
         self.assertEqual(self.cluster()["summary"], {"clusters": 2, "covered": 5, "unique": 1, "total": 6})
         self.delete_bulk([self.frames[3], self.frames[4]])

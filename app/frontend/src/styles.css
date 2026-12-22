@@ -539,3 +539,5 @@ td.picked, th.picked { background: color-mix(in srgb, var(--accent, #1a73e8) 25%
 /* Overview: camera panels side by side as far as the window allows, in reading order (left to right, then the next row). */
 .camera-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 12px; align-items: start; margin: 12px 0; }
 @media (max-width: 1239px) { .camera-grid { grid-template-columns: 1fr; } }
+.embed-ahead { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; font-size: 13px; }
+.embed-ahead progress { width: 100%; max-width: 220px; vertical-align: middle; }

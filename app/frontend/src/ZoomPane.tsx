@@ -43,6 +43,11 @@ interface Props {
   contentHandlers?: Handlers;
   contentCursor?: string;
   onKeyDown?: (e: ReactKeyboardEvent) => void;
+  /**
+   * Another value starts the next picture or box afresh: the view goes back to fitted, unless it was 1:1, which is kept (pixel for pixel, centred). Without it
+   * the view stays as it is when the picture changes, except that a 1:1 view is kept 1:1 when the new picture has another size.
+   */
+  resetKey?: string | number | null;
   /** The 0 key resets the zoom while the pane has focus; turn it off where 0 means something else. */
   resetOnZero?: boolean;
   /** Extra text on the tool row (coordinates, measurements). */
@@ -71,6 +76,7 @@ export default function ZoomPane({
   contentCursor,
   onKeyDown,
   resetOnZero = true,
+  resetKey,
   info,
   children,
 }: Props) {
@@ -93,6 +99,21 @@ export default function ZoomPane({
   useEffect(() => {
     latest.current = { view, base, vw, vh, onViewChange };
   });
+
+  // A choice of 1:1 outlives the picture: on the next picture (or one of another size) the view is 1:1 again, else fitted when `resetKey` says so.
+  const shown = useRef({ sig: `${imageSize.w}x${imageSize.h}`, key: resetKey, actual: false });
+  useEffect(() => {
+    const sig = `${imageSize.w}x${imageSize.h}`;
+    if (shown.current.sig === sig && shown.current.key === resetKey) {
+      shown.current.actual = Math.abs(scale - 1) < 0.005;
+      return;
+    }
+    const keyChanged = shown.current.key !== resetKey;
+    const wasActual = shown.current.actual;
+    shown.current = { sig, key: resetKey, actual: wasActual };
+    if (wasActual) onViewChange({ zoom: oneToOneZoom(imageSize.w, base), cx: 0.5, cy: 0.5 });
+    else if (keyChanged) onViewChange(FIT_VIEW);
+  }, [imageSize.w, imageSize.h, resetKey, scale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The wheel listener must be non-passive, or the page scrolls while zooming.
   useEffect(() => {

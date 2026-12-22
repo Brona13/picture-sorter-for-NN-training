@@ -126,3 +126,25 @@ test("keys + - 0 zoom and reset", () => {
   fireEvent.keyDown(viewport, { key: "-" });
   expect(level()).toBe("80%");
 });
+
+function Pictures({ size, frame }: { size: { w: number; h: number }; frame: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<View>(FIT_VIEW);
+  return (
+    <ZoomPane imageSize={size} width={400} view={view} onViewChange={setView} resetKey={frame} contentRef={ref} contentTestId="content">
+      <div />
+    </ZoomPane>
+  );
+}
+
+test("a chosen 1:1 is kept on the next picture, also of another size; any other zoom starts fitted again", () => {
+  const { rerender } = render(<Pictures size={{ w: 1000, h: 750 }} frame="a" />);
+  fireEvent.click(screen.getByRole("button", { name: "Actual pixels" }));
+  expect(level()).toBe("100%");
+  rerender(<Pictures size={{ w: 800, h: 600 }} frame="b" />);
+  expect(level()).toBe("100%"); // still pixel for pixel, though the picture is another size
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  expect(level()).not.toBe("100%");
+  rerender(<Pictures size={{ w: 800, h: 600 }} frame="c" />);
+  expect(level()).toBe(`${Math.round((400 / 800) * 100)}%`); // fitted again
+});

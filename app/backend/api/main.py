@@ -27,7 +27,7 @@ import appinfo  # noqa: E402
 import db  # noqa: E402
 import startup  # noqa: E402
 import labels  # noqa: E402
-from api import cameras, chain_api, classify_api, config_api, dedup_api, flow_api, frames_api, ingest_api, insights_api, jobs, logs_api, models_api, motion_api, outliers_api, overview_api, roi_api, rules_api, similar_api, split_api, status, verdicts_api, versions_api, vision_api  # noqa: E402
+from api import cameras, chain_api, classify_api, config_api, dedup_api, embed_ahead_api, flow_api, frames_api, ingest_api, insights_api, jobs, logs_api, models_api, motion_api, outliers_api, overview_api, roi_api, rules_api, similar_api, split_api, status, verdicts_api, versions_api, vision_api  # noqa: E402
 
 
 def frontend_dist() -> Path:
@@ -159,6 +159,7 @@ def create_app() -> FastAPI:
     app.include_router(insights_api.router, prefix="/api")
     app.include_router(dedup_api.router, prefix="/api")
     app.include_router(outliers_api.router, prefix="/api")
+    app.include_router(embed_ahead_api.router, prefix="/api")
     app.include_router(similar_api.router, prefix="/api")
     app.include_router(rules_api.router, prefix="/api")
     app.include_router(motion_api.router, prefix="/api")

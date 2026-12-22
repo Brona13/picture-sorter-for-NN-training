@@ -107,6 +107,11 @@ class JobRegistry:
         with self._lock:
             return any(j.camera == camera and j.status in (QUEUED, RUNNING) for j in self._jobs.values())
 
+    def waiting(self) -> int:
+        """How many jobs are queued behind the running one (a long, low-priority job looks at this to give way)."""
+        with self._lock:
+            return sum(1 for j in self._jobs.values() if j.status == QUEUED)
+
     def get(self, job_id: str) -> dict[str, Any] | None:
         with self._lock:
             job = self._jobs.get(job_id)

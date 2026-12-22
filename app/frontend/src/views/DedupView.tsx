@@ -1,4 +1,5 @@
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import EmbedAhead from "../EmbedAhead";
 import { api, CardData, setPictureVersion, DedupParams, DedupResult, DedupState, DedupSweep, DedupSweepRange, OutlierResult } from "../api";
 import DeletedByDay from "../classify/DeletedByDay";
 import PictureGrid, { type GridMute } from "../classify/PictureGrid";
@@ -339,6 +340,7 @@ export default function DedupView({
       }
       panel={
         <>
+          <EmbedAhead camera={camera} />
           {st && st.frames > 0 && params && (
             <label>
               Embedding

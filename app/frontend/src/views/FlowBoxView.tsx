@@ -340,7 +340,6 @@ function DetectorWork(p: {
     return Math.abs(dx * Math.cos(t) - dy * Math.sin(t)) <= w / 2 && Math.abs(dx * Math.sin(t) + dy * Math.cos(t)) <= h / 2;
   };
   const selected = sel ? examplesHere.find((e) => e.name === sel.name && e.index === sel.index) : undefined;
-  useEffect(() => setZoom(FIT_VIEW), [nodeId, view?.crop ? frame : null]); // a cascade shows another window on every picture
   // Screen pixels per picture pixel: handles, labels and the grab distance keep their size at any zoom.
   const px = view ? (fitSize(view.w, view.h, Math.round(paneWidth), Math.round(paneWidth * 0.75)).w * zoom.zoom) / view.w : 1;
   const handleSize = 12 / px;
@@ -661,6 +660,7 @@ function DetectorWork(p: {
             width={paneWidth}
             view={zoom}
             onViewChange={setZoom}
+            resetKey={`${nodeId}|${view?.crop ? frame : ""}`} // a cascade shows another window on every picture; a 1:1 choice is kept
             contentRef={contentRef}
             contentTestId="flow-canvas"
             contentCursor={cursor}

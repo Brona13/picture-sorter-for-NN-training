@@ -38,6 +38,13 @@ def _ingest_job(camera: str, run, cleanup=None) -> dict:
         finally:
             if cleanup:
                 cleanup()
+        if result.n_added:  # the new pictures' embeddings are calculated behind this job, so Dedup finds them ready
+            try:
+                from api import embed_ahead_api  # noqa: PLC0415 - imported here: that module imports the Dedup API
+
+                embed_ahead_api.schedule(camera)
+            except Exception:  # noqa: BLE001 - never let the background work fail an ingest that went through
+                pass
         return {
             "added": result.n_added,
             "skipped": result.skipped,
