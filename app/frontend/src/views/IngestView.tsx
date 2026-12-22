@@ -266,17 +266,14 @@ export default function IngestView({ camera, onBack }: Props) {
         <div aria-live="polite">
           {running && (
             <>
-              <p className="ingest-running">
-                <progress value={share ?? undefined} max={share === null ? undefined : 1} /> {label}
-                {jobHidden && (
-                  <>
-                    {" "}
-                    <button type="button" onClick={() => setJobHidden(false)}>
-                      Show progress
-                    </button>
-                  </>
-                )}
-              </p>
+              {jobHidden && (
+                <p className="ingest-running">
+                  <progress value={share ?? undefined} max={share === null ? undefined : 1} /> {label}{" "}
+                  <button type="button" onClick={() => setJobHidden(false)}>
+                    Show progress
+                  </button>
+                </p>
+              )}
               {!jobHidden && (
                 <JobOverlay
                   title={jobKind === "rebuild" ? "Rebuilding the catalog" : "Adding pictures"}
