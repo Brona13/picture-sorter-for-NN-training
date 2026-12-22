@@ -1666,6 +1666,8 @@ export interface ModelDatasetInput {
   ng_name?: string;
   ok_color?: string;
   ng_color?: string;
+  /** The dataset's picture (base64 text); absent = the placeholder. */
+  thumb?: string;
 }
 export interface ModelClass {
   id: number;
@@ -1676,7 +1678,8 @@ export interface ModelClass {
   as_ng: string[];
 }
 /** A model's dataset as the server reports it: the settings plus the state of its pinned freeze. */
-export interface ModelDataset extends Required<ModelDatasetInput> {
+export interface ModelDataset extends Required<Omit<ModelDatasetInput, "thumb">> {
+  thumb?: string;
   gone: boolean;
   number: number | null;
   newer: { id: number; number: number; name: string; created: number } | null;
@@ -1714,8 +1717,11 @@ export interface ModelSummary {
   builds: number;
   last_build: ModelBuild | null;
   folder: string;
+  has_thumb: boolean;
 }
 export interface ModelDetail extends ModelSummary {
+  /** The collection's picture (base64 text); empty = the placeholder. */
+  thumb: string;
   datasets: ModelDataset[];
   build_list: ModelBuild[];
   next_build: { number: number; collection_name: string };
@@ -1737,9 +1743,13 @@ export const api = {
   modelOverlap: (datasets: ModelDatasetInput[]) => request<ModelOverlap>("/models/overlap", post({ datasets })),
   models: () => request<{ models: ModelSummary[] }>("/models"),
   model: (id: number) => request<ModelDetail>(`/models/${id}`),
-  createModel: (name: string, datasets: ModelDatasetInput[], include_without_box: boolean) =>
-    request<ModelDetail>("/models", post({ name, datasets, include_without_box })),
-  updateModel: (id: number, body: { name?: string; datasets?: ModelDatasetInput[]; include_without_box?: boolean }) =>
+  createModel: (name: string, datasets: ModelDatasetInput[], include_without_box: boolean, thumb = "") =>
+    request<ModelDetail>("/models", post({ name, datasets, include_without_box, thumb })),
+  /** A picture cut to the shape of a DS thumbnail (nothing is stored; the model keeps it when it is saved). */
+  makeThumbnail: (kind: "collection" | "dataset", file: Blob) =>
+    request<{ thumb: string }>(`/models/thumbnail/${kind}`, { method: "POST", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file }),
+  thumbnailDefaultUrl: (kind: "collection" | "dataset") => `/api/models/thumbnail-default/${kind}`,
+  updateModel: (id: number, body: { name?: string; datasets?: ModelDatasetInput[]; include_without_box?: boolean; thumb?: string }) =>
     request<ModelDetail>(`/models/${id}`, send("PUT", body)),
   buildModel: (id: number) => request<ModelBuild>(`/models/${id}/build`, post()),
   modelZipUrl: (id: number, number: number) => `/api/models/${id}/builds/${number}/zip`,

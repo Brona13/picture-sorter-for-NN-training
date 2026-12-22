@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, ModelBuild, ModelClass, ModelDatasetInput, ModelDatasets, ModelDetail, ModelFreeze, ModelOverlap, ModelSummary } from "../api";
 import MessageBar from "../MessageBar";
+import ThumbSlot from "../ThumbSlot";
 
 /** One camera's line in the editor: ticked or not, which freeze, and the names and colours (empty = the server's default). */
 interface Row {
@@ -11,16 +12,18 @@ interface Row {
   ng_name: string;
   ok_color: string;
   ng_color: string;
+  thumb: string; // the dataset's picture (base64), "" = the placeholder
 }
 interface Draft {
   name: string;
   include: boolean;
+  thumb: string; // the collection's picture
   rows: Record<string, Row>;
 }
 
 const DEFAULT_OK = "#06e52b";
 const DEFAULT_NG = "#f44336";
-const EMPTY: Draft = { name: "", include: false, rows: {} };
+const EMPTY: Draft = { name: "", include: false, thumb: "", rows: {} };
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -52,9 +55,10 @@ export function draftOf(m: ModelDetail): Draft {
       ng_name: d.ng_name === `${d.folder_name}-NG` ? "" : d.ng_name,
       ok_color: d.ok_color,
       ng_color: d.ng_color,
+      thumb: d.thumb ?? "",
     };
   }
-  return { name: m.name, include: m.include_without_box, rows };
+  return { name: m.name, include: m.include_without_box, thumb: m.thumb ?? "", rows };
 }
 
 const sizesText = (f: ModelFreeze) =>
@@ -119,7 +123,7 @@ export default function ModelsView() {
       const keep = old && listed.some((f) => f.id === old.version_id); // an earlier pick of another size is not kept
       const first = listed[0];
       if (!keep && !first) return d; // nothing of the chosen size to pin
-      const row: Row = old ?? { on, version_id: first.id, folder_name: "", ok_name: "", ng_name: "", ok_color: DEFAULT_OK, ng_color: DEFAULT_NG };
+      const row: Row = old ?? { on, version_id: first.id, folder_name: "", ok_name: "", ng_name: "", ok_color: DEFAULT_OK, ng_color: DEFAULT_NG, thumb: "" };
       return { ...d, rows: { ...d.rows, [camera]: { ...row, version_id: keep ? row.version_id : first.id, on } } };
     });
   };
@@ -164,15 +168,17 @@ export default function ModelsView() {
   }, [chosenKey, editing]);
 
   const saved = current ? JSON.stringify(payload(draftOf(current), order)) : "";
-  const dirty = !current || chosenKey !== saved || draft.name.trim() !== current.name || draft.include !== current.include_without_box;
+  const thumbsChanged = !!current && (draft.thumb !== (current.thumb ?? "") || chosen.some((c) => draft.rows[c.camera].thumb !== (current.datasets.find((d) => d.camera === c.camera)?.thumb ?? "")));
+  const dirty = !current || chosenKey !== saved || thumbsChanged || draft.name.trim() !== current.name || draft.include !== current.include_without_box;
 
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
+      const withThumbs = chosen.map((c) => (draft.rows[c.camera].thumb ? { ...c, thumb: draft.rows[c.camera].thumb } : c));
       const m = current
-        ? await api.updateModel(current.id, { name: draft.name, datasets: chosen, include_without_box: draft.include })
-        : await api.createModel(draft.name, chosen, draft.include);
+        ? await api.updateModel(current.id, { name: draft.name, datasets: withThumbs, include_without_box: draft.include, thumb: draft.thumb })
+        : await api.createModel(draft.name, withThumbs, draft.include, draft.thumb);
       setCurrent(m);
       setDraft(draftOf(m));
       reload();
@@ -239,6 +245,18 @@ export default function ModelsView() {
 
         {editing && (
           <div className="models-editor" style={{ flex: "1 1 640px" }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, marginRight: 12, verticalAlign: "middle" }}>
+              <ThumbSlot
+                label="the collection"
+                kind="collection"
+                thumb={draft.thumb}
+                placeholder={api.thumbnailDefaultUrl("collection")}
+                width={54}
+                height={36}
+                convert={async (f) => (await api.makeThumbnail("collection", f)).thumb}
+                onChange={(thumb) => setDraft((d) => ({ ...d, thumb }))}
+              />
+            </span>
             <label>
               Model name{" "}
               <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} maxLength={80} />
@@ -268,6 +286,7 @@ export default function ModelsView() {
                   <th>Freeze</th>
                   <th>OK</th>
                   <th>NG</th>
+                  <th>Thumbnail</th>
                   <th>Dataset name</th>
                   <th>OK class</th>
                   <th>NG class</th>
@@ -319,6 +338,20 @@ export default function ModelsView() {
                       </td>
                       <td>{row?.on ? (f?.ok ?? "—") : ""}</td>
                       <td>{row?.on ? (f?.ng ?? "—") : ""}</td>
+                      <td>
+                        {row?.on && (
+                          <ThumbSlot
+                            label={folder}
+                            kind="dataset"
+                            thumb={row.thumb}
+                            placeholder={api.thumbnailDefaultUrl("dataset")}
+                            width={44}
+                            height={44}
+                            convert={async (f) => (await api.makeThumbnail("dataset", f)).thumb}
+                            onChange={(thumb) => patch(camera, { thumb })}
+                          />
+                        )}
+                      </td>
                       <td>
                         {row?.on && <input value={row.folder_name} placeholder={camera} aria-label={`Dataset name of ${camera}`} onChange={(e) => patch(camera, { folder_name: e.target.value })} />}
                       </td>

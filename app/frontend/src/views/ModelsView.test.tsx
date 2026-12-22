@@ -30,7 +30,7 @@ type Call = { url: string; method: string; body: unknown };
 function mockServer(handlers: Record<string, (c: Call) => unknown> = {}) {
   const calls: Call[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    const call = { url: url.replace(/^\/api/, ""), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined };
+    const call = { url: url.replace(/^\/api/, ""), method: init?.method ?? "GET", body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined };
     calls.push(call);
     const key = `${call.method} ${call.url.split("?")[0]}`;
     const body = handlers[key]?.(call);
@@ -62,7 +62,7 @@ test("ticking a camera pins its newest freeze, shows the class list and creates 
   await userEvent.click(screen.getByRole("button", { name: "Create model" }));
   await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/models")).toBe(true));
   expect(calls.find((c) => c.url === "/models" && c.method === "POST")!.body).toEqual({
-    name: "Round one", datasets: [{ camera: "camA", version_id: 12 }], include_without_box: false,
+    name: "Round one", datasets: [{ camera: "camA", version_id: 12 }], include_without_box: false, thumb: "",
   });
 });
 
@@ -93,8 +93,32 @@ test("a saved model offers the newer freeze and saves the change", async () => {
   expect(screen.getByRole("button", { name: /^Build/ })).toBeDisabled(); // unsaved change
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
-  expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ name: "Round one", datasets: [{ camera: "camA", version_id: 12 }], include_without_box: false });
+  expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ name: "Round one", datasets: [{ camera: "camA", version_id: 12 }], include_without_box: false, thumb: "" });
   await waitFor(() => expect(screen.getByRole("button", { name: /^Build/ })).toBeEnabled());
+});
+
+test("a picture chosen for the collection and for a dataset is saved with the model only after Accept", async () => {
+  const calls = mockServer({
+    "GET /models/7": () => detail(),
+    "POST /models/thumbnail/collection": () => ({ thumb: "COLLPIC" }),
+    "POST /models/thumbnail/dataset": () => ({ thumb: "DSPIC" }),
+    "PUT /models/7": () => detail({ thumb: "COLLPIC", datasets: [{ ...detail().datasets[0], thumb: "DSPIC" }] }),
+  });
+  render(<ModelsView />);
+  await userEvent.click(await screen.findByRole("button", { name: "Round one" }));
+  const file = new File([new Uint8Array([1])], "p.png", { type: "image/png" });
+  await userEvent.click(await screen.findByRole("button", { name: "Thumbnail of camA" }));
+  await userEvent.upload(screen.getByLabelText("Choose a picture file"), file);
+  await screen.findByAltText("Chosen picture");
+  expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled(); // not accepted yet: nothing changed
+  await userEvent.click(screen.getByRole("button", { name: "Accept" }));
+  await userEvent.click(screen.getByRole("button", { name: "Thumbnail of the collection" }));
+  await userEvent.upload(screen.getByLabelText("Choose a picture file"), file);
+  await screen.findByAltText("Chosen picture");
+  await userEvent.click(screen.getByRole("button", { name: "Accept" }));
+  await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+  expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({ thumb: "COLLPIC", datasets: [{ camera: "camA", thumb: "DSPIC" }] });
 });
 
 test("building reports the zip and lists the build with a download link", async () => {

@@ -330,6 +330,7 @@ class Entry:
     camera: str
     version_id: int
     sub: SubFields
+    thumb: str = ""  # the dataset's picture (base64); empty = the placeholder
 
 
 def build_name(model_name: str, number: int) -> str:
@@ -374,10 +375,13 @@ def classes_of(subs: list[SubFields]) -> tuple[list[dict], list[str]]:
     return list(by_key.values()), notes
 
 
-def build_multi(collection_name: str, parts: list[tuple[SubFields, list[dict]]]) -> tuple[dict, list[dict], list[str]]:
+def build_multi(
+    collection_name: str, parts: list[tuple[SubFields, list[dict]]], thumbs: list[str] | None = None, collection_thumb: str = "",
+) -> tuple[dict, list[dict], list[str]]:
     """``datasetCollection.json`` of several sub-datasets as ``(collection, classes, notes)``. ``parts`` are each dataset's fields
     and its pictures (dicts as ``build_collection`` wants them, already chosen); everything is written in the order given. Dataset ids
-    are 1, 2, 3, ...; class ids come from ``classes_of``."""
+    are 1, 2, 3, ...; class ids come from ``classes_of``. ``thumbs`` are the datasets' pictures and ``collection_thumb`` the
+    collection's (base64; empty = the placeholder)."""
     name = collection_name.strip()
     if not name:
         raise DsExportError("Collection name is empty.")
@@ -390,10 +394,11 @@ def build_multi(collection_name: str, parts: list[tuple[SubFields, list[dict]]])
         folder_path = f"ObjectDetectionArchiveDatasetImages/{n}"
         datasets.append({
             "Images": [_image(p, label_of, folder_path) for p in pictures], "NodeId": n, "NormalizedName": sub.folder_name.upper(),
-            "Name": sub.folder_name, "Note": sub.folder_name, "Tags": [], "AvatarImage": ds_assets.AVATAR_JPEG,
+            "Name": sub.folder_name, "Note": sub.folder_name, "Tags": [],
+            "AvatarImage": (thumbs[n - 1] if thumbs else "") or ds_assets.AVATAR_JPEG,
         })
     collection = {
-        "Name": name, "Note": name, "NormalizedName": name.upper(), "AvatarImage": ds_assets.AVATAR_PNG, "Tags": [],
+        "Name": name, "Note": name, "NormalizedName": name.upper(), "AvatarImage": collection_thumb or ds_assets.AVATAR_PNG, "Tags": [],
         "ObjectDetectionLabelDefinitions": {str(c["id"]): _label(c["name"], c["color"], c["id"]) for c in classes},
         "SegmentationLabelDefinitions": {}, "ClassificationLabelDefinitions": {},
         "ObjectDetectionArchiveDatasets": datasets,
@@ -411,7 +416,7 @@ class Built:
     manifest: list[dict]
 
 
-def export_collection(dest: Path, collection_name: str, entries: list[Entry], include_without_box: bool = False) -> Built:
+def export_collection(dest: Path, collection_name: str, entries: list[Entry], include_without_box: bool = False, collection_thumb: str = "") -> Built:
     """Write one DS collection zip from the pinned freezes of several cameras (one freeze per camera).
 
     Every freeze is read first and nothing is written when one cannot be read. Pictures are copied byte for byte. A picture
@@ -434,7 +439,7 @@ def export_collection(dest: Path, collection_name: str, entries: list[Entry], in
             raise DsExportError(f"{entry.camera}: no picture is left for dataset '{sub.folder_name}': none has a rectangle (or tick including pictures without one).")
         gathered.append((entry, sub, got, kept))
     parts = [(sub, kept) for _, sub, _, kept in gathered]
-    collection, classes, notes = build_multi(collection_name, parts)
+    collection, classes, notes = build_multi(collection_name, parts, [e.thumb for e, *_ in gathered], collection_thumb)
     name_of = {c["id"]: c["name"] for c in classes}
     files: list[tuple[str, str, Path]] = []
     manifest: list[dict] = []

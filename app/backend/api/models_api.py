@@ -2,11 +2,14 @@
 pin them and are built into collection zips."""
 from __future__ import annotations
 
+import base64
+
 import ds_export
+import ds_thumbs
 import model_sets
 import model_store
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 router = APIRouter()
@@ -40,18 +43,21 @@ class DatasetBody(BaseModel):
     ng_name: str | None = None  # default: <folder>-NG
     ok_color: str | None = None
     ng_color: str | None = None
+    thumb: str | None = None  # the dataset's picture as base64 text (from ``POST /models/thumbnail/dataset``); empty = the placeholder
 
 
 class CreateBody(BaseModel):
     name: str
     datasets: list[DatasetBody]
     include_without_box: bool = False
+    thumb: str = ""  # the collection's picture as base64 text
 
 
 class UpdateBody(BaseModel):
     name: str | None = None
     datasets: list[DatasetBody] | None = None
     include_without_box: bool | None = None
+    thumb: str | None = None  # the collection's picture; empty = the placeholder, absent = unchanged
 
 
 class PreviewBody(BaseModel):
@@ -74,6 +80,25 @@ def overlap(body: PreviewBody) -> dict:
     return _call(model_store.overlap, _raw(body.datasets))
 
 
+@router.post("/models/thumbnail/{kind}")
+async def make_thumbnail(kind: str, request: Request) -> dict:
+    """A picture (the request body: PNG, JPEG, WebP, BMP or GIF bytes) as the thumbnail of a ``collection`` or a ``dataset``: cut to the
+    shape DS has and made small. Nothing is stored; the page keeps the answer until the model is saved."""
+    try:
+        return {"thumb": ds_thumbs.make(await request.body(), kind)}
+    except ds_thumbs.ThumbError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/models/thumbnail-default/{kind}")
+def default_thumbnail(kind: str) -> Response:
+    """The placeholder a collection or dataset has when no picture is set."""
+    try:
+        return Response(base64.b64decode(ds_thumbs.placeholder(kind)), media_type=ds_thumbs.mime(kind))
+    except ds_thumbs.ThumbError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.get("/models")
 def list_models() -> dict:
     return {"models": model_store.list_models()}
@@ -81,7 +106,7 @@ def list_models() -> dict:
 
 @router.post("/models", status_code=201)
 def create_model(body: CreateBody) -> dict:
-    return _call(model_store.create_model, body.name, _raw(body.datasets), body.include_without_box)
+    return _call(model_store.create_model, body.name, _raw(body.datasets), body.include_without_box, body.thumb)
 
 
 @router.get("/models/{model_id}")
@@ -93,7 +118,7 @@ def get_model(model_id: int) -> dict:
 def update_model(model_id: int, body: UpdateBody) -> dict:
     return _call(
         model_store.update_model, model_id, body.name,
-        None if body.datasets is None else _raw(body.datasets), body.include_without_box,
+        None if body.datasets is None else _raw(body.datasets), body.include_without_box, body.thumb,
     )
 
 

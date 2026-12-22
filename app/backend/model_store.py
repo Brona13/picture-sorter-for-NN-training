@@ -23,6 +23,7 @@ import config
 import datamodel
 import db
 import ds_export
+import ds_thumbs
 import model_sets
 import versions
 
@@ -72,8 +73,22 @@ def _dataset(raw: dict, position: int) -> dict:
         str(raw.get("ok_color") or "").strip() or ds_export.DEFAULT_OK_COLOR,
         str(raw.get("ng_color") or "").strip() or ds_export.DEFAULT_NG_COLOR,
     ).cleaned(f"Dataset {folder}: ")
-    return {"camera": camera, "version_id": version_id, "folder_name": sub.folder_name, "ok_name": sub.ok_name, "ng_name": sub.ng_name,
-            "ok_color": sub.ok_color, "ng_color": sub.ng_color}
+    try:
+        thumb = ds_thumbs.clean(raw.get("thumb"), ds_thumbs.DATASET)
+    except ds_thumbs.ThumbError as exc:
+        raise ModelError(f"Dataset {folder}: {exc}") from exc
+    out = {"camera": camera, "version_id": version_id, "folder_name": sub.folder_name, "ok_name": sub.ok_name, "ng_name": sub.ng_name,
+           "ok_color": sub.ok_color, "ng_color": sub.ng_color}
+    if thumb:  # a dataset without its own picture has no key, so older models and their builds read the same as before
+        out["thumb"] = thumb
+    return out
+
+
+def _collection_thumb(value: object) -> str:
+    try:
+        return ds_thumbs.clean(value, ds_thumbs.COLLECTION)
+    except ds_thumbs.ThumbError as exc:
+        raise ModelError(f"Collection picture: {exc}") from exc
 
 
 def _datasets(raw: list, check_freezes: bool = True) -> list[dict]:
@@ -199,12 +214,14 @@ def _model(con: sqlite3.Connection, row: sqlite3.Row, detail: bool) -> dict:
     out = {
         "id": row["id"], "name": row["name"], "created": row["created"], "updated": row["updated"],
         "include_without_box": bool(row["include_without_box"]), "dataset_count": len(datasets), "builds": len(builds),
+        "has_thumb": bool(row["thumb"]),
         "last_build": builds[0] if builds else None, "folder": f"models/{folder_name(row['name'], row['id'])}",
     }
     if detail:
         states = [_dataset_state(d) for d in datasets]
         last = builds[0] if builds else None
         out["datasets"] = states
+        out["thumb"] = row["thumb"]
         out["build_list"] = builds
         # what the next build would be: the number, the collection name, and whether anything changed since the last one
         number = (last["number"] if last else 0) + 1
@@ -231,17 +248,18 @@ def get_model(model_id: int) -> dict:
         con.close()
 
 
-def create_model(name: str, datasets: list, include_without_box: bool = False) -> dict:
+def create_model(name: str, datasets: list, include_without_box: bool = False, thumb: str = "") -> dict:
     name = _name(name)
     cleaned = _datasets(datasets)
+    thumb = _collection_thumb(thumb)
     now = time.time()
     con = db.connect()
     try:
         _other_folder_clash(con, name, None)
         try:
             cur = con.execute(
-                "INSERT INTO models(name, created, updated, include_without_box, datasets_json) VALUES (?,?,?,?,?)",
-                (name, now, now, 1 if include_without_box else 0, json.dumps(cleaned)),
+                "INSERT INTO models(name, created, updated, include_without_box, datasets_json, thumb) VALUES (?,?,?,?,?,?)",
+                (name, now, now, 1 if include_without_box else 0, json.dumps(cleaned), thumb),
             )
         except sqlite3.IntegrityError:
             raise ModelError(f"A model named '{name}' already exists.") from None
@@ -251,19 +269,22 @@ def create_model(name: str, datasets: list, include_without_box: bool = False) -
         con.close()
 
 
-def update_model(model_id: int, name: str | None = None, datasets: list | None = None, include_without_box: bool | None = None) -> dict:
-    """Change what is given. A new name only affects later builds: the zips already written stay where they are."""
+def update_model(
+    model_id: int, name: str | None = None, datasets: list | None = None, include_without_box: bool | None = None, thumb: str | None = None,
+) -> dict:
+    """Change what is given (``thumb``: the collection's picture, ``""`` back to the placeholder). A new name only affects later builds: the zips already written stay where they are."""
     con = db.connect()
     try:
         row = _model_row(con, model_id)
         new_name = row["name"] if name is None else _name(name)
         new_datasets = row["datasets_json"] if datasets is None else json.dumps(_datasets(datasets))
         new_box = row["include_without_box"] if include_without_box is None else (1 if include_without_box else 0)
+        new_thumb = row["thumb"] if thumb is None else _collection_thumb(thumb)
         _other_folder_clash(con, new_name, model_id)
         try:
             con.execute(
-                "UPDATE models SET name=?, updated=?, include_without_box=?, datasets_json=? WHERE id=?",
-                (new_name, time.time(), new_box, new_datasets, model_id),
+                "UPDATE models SET name=?, updated=?, include_without_box=?, datasets_json=?, thumb=? WHERE id=?",
+                (new_name, time.time(), new_box, new_datasets, new_thumb, model_id),
             )
         except sqlite3.IntegrityError:
             raise ModelError(f"A model named '{new_name}' already exists.") from None
@@ -289,8 +310,8 @@ def build(model_id: int) -> dict:
         number = int(con.execute("SELECT COALESCE(MAX(number), 0) FROM model_builds WHERE model_id=?", (model_id,)).fetchone()[0]) + 1
         collection_name = ds_export.build_name(row["name"], number)
         dest = models_dir() / folder_name(row["name"], model_id) / f"{_UNSAFE.sub('-', collection_name).strip(' .')}.zip"
-        entries = [ds_export.Entry(d["camera"], d["version_id"], _sub(d)) for d in datasets]
-        built = ds_export.export_collection(dest, collection_name, entries, include)
+        entries = [ds_export.Entry(d["camera"], d["version_id"], _sub(d), d.get("thumb", "")) for d in datasets]
+        built = ds_export.export_collection(dest, collection_name, entries, include, row["thumb"])
         try:
             cur = con.execute(
                 "INSERT INTO model_builds(model_id, number, collection_name, created, zip_path, written, include_without_box, datasets_json, report_json) "

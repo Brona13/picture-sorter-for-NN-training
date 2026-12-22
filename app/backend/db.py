@@ -21,7 +21,7 @@ import perf
 import samples
 
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 
 class DatabaseResetRequired(RuntimeError):
@@ -38,7 +38,8 @@ CREATE TABLE IF NOT EXISTS models (
     created             REAL NOT NULL,
     updated             REAL NOT NULL,
     include_without_box INTEGER NOT NULL DEFAULT 0,
-    datasets_json       TEXT NOT NULL DEFAULT '[]'
+    datasets_json       TEXT NOT NULL DEFAULT '[]',
+    thumb               TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS model_builds (
@@ -630,6 +631,20 @@ def _migrate_v10_to_v11(con: sqlite3.Connection) -> None:
         raise
 
 
+def _migrate_v11_to_v12(con: sqlite3.Connection) -> None:
+    """The picture of a model's DS collection (v1.185.0): ``models.thumb`` (base64 text, empty = the placeholder)."""
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        columns = {row[1] for row in con.execute("PRAGMA table_info(models)")}
+        if columns and "thumb" not in columns:
+            con.execute("ALTER TABLE models ADD COLUMN thumb TEXT NOT NULL DEFAULT ''")
+        con.execute("PRAGMA user_version = 12")
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+
+
 _MIGRATIONS = {
     2: _migrate_v2_to_v3,
     3: _migrate_v3_to_v4,
@@ -640,6 +655,7 @@ _MIGRATIONS = {
     8: _migrate_v8_to_v9,
     9: _migrate_v9_to_v10,
     10: _migrate_v10_to_v11,
+    11: _migrate_v11_to_v12,
 }
 
 
