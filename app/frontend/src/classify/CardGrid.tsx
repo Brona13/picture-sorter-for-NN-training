@@ -1,4 +1,5 @@
-import { Fragment, ReactNode, useEffect, useState } from "react";
+import { Fragment, ReactNode, useEffect, useRef, useState } from "react";
+import { autoColumns, ColumnChoice, isRoomy, readColumnMemory, rememberColumns, useWidthClass, WIDE_COLS } from "./gridColumns";
 import Pager, { PagerGrid, PagerSettings } from "./Pager";
 
 /**
@@ -12,6 +13,9 @@ import Pager, { PagerGrid, PagerSettings } from "./Pager";
  * filtered right here by the file name `keyOf` gives. A list the server pages can only be searched by the server, so it
  * passes `search`: the typed text comes out of `onChange` (after a short pause) and the page answers with the matching
  * items. A server-paged list without `search` has no search button.
+ *
+ * On a wide window the columns are Auto or a number remembered per window size (see `gridColumns.ts`); below that the grid
+ * has the columns of its own `settings`.
  */
 /** The server does the searching: the applied text and the way to change it. */
 export interface GridSearch {
@@ -102,6 +106,34 @@ export default function CardGrid<T>({
     onSettings(perPage, cols);
   };
 
+  const widthOf = useWidthClass();
+  const roomy = isRoomy(widthOf);
+  const [memory, setMemory] = useState(readColumnMemory);
+  const wrap = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => setRoom(el.clientWidth));
+    watch.observe(el);
+    setRoom(el.clientWidth);
+    return () => watch.disconnect();
+  }, []);
+  const resolved = autoColumns(room || window.innerWidth);
+  const choice: ColumnChoice = memory[widthOf] ?? "auto";
+  const shownCols = roomy ? (choice === "auto" ? resolved : choice) : settings.cols;
+  const view: PagerSettings = roomy ? { ...settings, cols: shownCols, cols_options: WIDE_COLS } : settings;
+  const columns = roomy
+    ? {
+        choice,
+        resolved,
+        onChoose: (c: ColumnChoice) => {
+          onGridChange?.();
+          setMemory(rememberColumns(widthOf, c));
+        },
+      }
+    : undefined;
+
   const perPage = settings.per_page;
   const nPages = Math.max(1, Math.ceil(list.length / perPage));
   const cur = Math.min(Math.max(page, 1), nPages);
@@ -110,19 +142,19 @@ export default function CardGrid<T>({
   const Container = container;
   const name = (side: string) => (where ? `${where} ${side}` : side);
   return (
-    <div aria-label={label}>
+    <div aria-label={label} ref={wrap}>
       {header}
-      <Pager grid={pagerGrid} settings={settings} onPage={turnPage} onSettings={turnSettings} where={name("top")} search={pagerSearch} />
+      <Pager grid={pagerGrid} settings={view} onPage={turnPage} onSettings={turnSettings} where={name("top")} search={pagerSearch} columns={columns} />
       {searching && shown.length === 0 ? (
         <p role="status">Not found</p>
       ) : (
-        <Container style={{ display: "grid", gridTemplateColumns: `repeat(${settings.cols}, minmax(0, 1fr))`, gap: 8, padding: 0, margin: 0 }}>
+        <Container style={{ display: "grid", gridTemplateColumns: `repeat(${shownCols}, minmax(0, 1fr))`, gap: 8, padding: 0, margin: 0 }}>
           {shown.map((item) => (
             <Fragment key={keyOf(item)}>{renderCard(item)}</Fragment>
           ))}
         </Container>
       )}
-      <Pager grid={pagerGrid} settings={settings} onPage={turnPage} onSettings={turnSettings} where={name("bottom")} search={pagerSearch} />
+      <Pager grid={pagerGrid} settings={view} onPage={turnPage} onSettings={turnSettings} where={name("bottom")} search={pagerSearch} columns={columns} />
     </div>
   );
 }

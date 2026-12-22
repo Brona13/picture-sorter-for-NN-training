@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { ColumnChoice } from "./gridColumns";
 import { fitPerPage, perPageOptions } from "./gridSizes";
 
 export interface PagerGrid {
@@ -32,9 +33,11 @@ interface PagerProps {
   onSettings: (perPage: number, cols: number) => void;
   where: string;
   search?: PagerSearch;
+  /** On a wide window: the columns are Auto or a number remembered for that window size (`gridColumns.ts`), not part of `settings`. */
+  columns?: { choice: ColumnChoice; resolved: number; onChoose: (choice: ColumnChoice) => void };
 }
 
-export default function Pager({ grid, settings, onPage, onSettings, where, search }: PagerProps) {
+export default function Pager({ grid, settings, onPage, onSettings, where, search, columns }: PagerProps) {
   const input = useRef<HTMLInputElement>(null);
   const opened = useRef(false);
   // The field of the pager whose button was pressed takes the focus (the top and the bottom pager share one search).
@@ -119,11 +122,18 @@ export default function Pager({ grid, settings, onPage, onSettings, where, searc
         Columns{" "}
         <select
           aria-label={`Columns ${where}`}
-          value={settings.cols}
-          onChange={(e) => onSettings(fitPerPage(settings.per_page, settings.cols, Number(e.target.value)), Number(e.target.value))}
+          value={columns ? String(columns.choice) : settings.cols}
+          onChange={(e) =>
+            columns
+              ? columns.onChoose(e.target.value === "auto" ? "auto" : Number(e.target.value))
+              : onSettings(fitPerPage(settings.per_page, settings.cols, Number(e.target.value)), Number(e.target.value))
+          }
         >
+          {columns && <option value="auto">{`Auto (${columns.resolved})`}</option>}
           {settings.cols_options.map((n) => (
-            <option key={n}>{n}</option>
+            <option key={n} value={n}>
+              {n}
+            </option>
           ))}
         </select>
       </label>

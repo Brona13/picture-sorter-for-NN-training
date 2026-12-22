@@ -145,3 +145,34 @@ describe("a list the server searches", () => {
     expect(screen.getByText("Not found")).toBeInTheDocument();
   });
 });
+
+describe("columns on a wide window", () => {
+  const widen = (px: number) => {
+    Object.defineProperty(window, "innerWidth", { value: px, configurable: true });
+    act(() => void window.dispatchEvent(new Event("resize")));
+  };
+  const columnsOf = () => (screen.getAllByRole("list")[0] as HTMLElement).style.gridTemplateColumns;
+  afterEach(() => {
+    localStorage.clear();
+    widen(1024);
+  });
+
+  test("a normal window keeps the grid's own columns, a wide one offers Auto and numbers, remembered per width", async () => {
+    const user = userEvent.setup();
+    render(<Held />);
+    expect(columnsOf()).toBe("repeat(4, minmax(0, 1fr))"); // 1024 px: as it always was
+    expect(screen.getAllByLabelText("Columns test top")[0]).toHaveValue("4");
+    widen(1920);
+    const select = screen.getAllByLabelText("Columns test top")[0];
+    expect(select).toHaveValue("auto");
+    expect(within(select).getByRole("option", { name: /^Auto \(\d+\)$/ })).toBeInTheDocument();
+    await user.selectOptions(select, "10");
+    expect(columnsOf()).toBe("repeat(10, minmax(0, 1fr))");
+    widen(2560); // a very wide window has its own memory
+    expect(screen.getAllByLabelText("Columns test top")[0]).toHaveValue("auto");
+    widen(1920);
+    expect(columnsOf()).toBe("repeat(10, minmax(0, 1fr))"); // back at the first width: what was chosen there
+    widen(1024);
+    expect(columnsOf()).toBe("repeat(4, minmax(0, 1fr))"); // shrunk: the grid's own setting again
+  });
+});
