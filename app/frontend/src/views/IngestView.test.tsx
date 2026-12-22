@@ -1,5 +1,5 @@
 import { overallShare } from "./IngestView";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import IngestView from "./IngestView";
@@ -224,4 +224,12 @@ test("the options panel is there only while something is marked for deletion", a
   expect(screen.getByRole("complementary", { name: "Options" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Clear marks" }));
   expect(screen.queryByRole("complementary", { name: "Options" })).not.toBeInTheDocument();
+});
+
+test("many pictures dropped on the upload box are all taken, with a line saying how many are ready", async () => {
+  render(<IngestView camera="camA" />);
+  await screen.findByText("Frames in this camera: 7");
+  const files = Array.from({ length: 25 }, (_, i) => new File(["x"], `p${i}.png`, { type: "image/png" }));
+  fireEvent.drop(screen.getByTestId("file-drop"), { dataTransfer: { types: ["Files"], files } });
+  expect(await screen.findByRole("status")).toHaveTextContent("25 pictures ready");
 });

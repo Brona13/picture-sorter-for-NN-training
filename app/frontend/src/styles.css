@@ -529,3 +529,7 @@ td.picked, th.picked { background: color-mix(in srgb, var(--accent, #1a73e8) 25%
 .camera-head-top > :not(h3) { flex: 0 0 auto; white-space: nowrap; }
 .camera-head-used { font-size: 12px; }
 .camera-head-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+
+/* Files over a drop box (FileDrop.tsx). */
+.ingest-drop.file-drop-over { outline: 2px dashed #4f8cff; background: rgba(79, 140, 255, 0.08); }
+.ingest-ready { margin: 6px 0 0; font-size: 12px; }

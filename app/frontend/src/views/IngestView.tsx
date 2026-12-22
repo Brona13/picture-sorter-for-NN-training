@@ -7,6 +7,7 @@ import FileName from "../FileName";
 import InfoTip from "../InfoTip";
 import SidePanel, { PanelPortal, PanelSection } from "../SidePanel";
 import { blockedMessage, erase, eraseNote } from "../ingestErase";
+import FileDrop, { useKeepDroppedFilesOnPage } from "../FileDrop";
 import JobOverlay from "../JobOverlay";
 import ValueGrid from "./ValueGrid";
 import { useJob } from "../useJob";
@@ -52,6 +53,7 @@ interface Props {
 export default function IngestView({ camera, onBack }: Props) {
   const [frameCount, setFrameCount] = useState<number | null>(null);
   const [files, setFiles] = useState<File[]>([]);
+  useKeepDroppedFilesOnPage();
   const [folder, setFolder] = useState("");
   // Cells picked in the sizes table: the options panel is there only while something is picked or marked for deletion.
   const [picked, setPicked] = useState(0);
@@ -222,16 +224,32 @@ export default function IngestView({ camera, onBack }: Props) {
 
       <h3>1 · Add pictures</h3>
       <div className="ingest-add">
-        <form onSubmit={onUpload} className="ingest-box">
-          <h4>Upload files</h4>
-          <p className="muted ingest-what">Pictures from your browser: a few at a time, chosen or dropped here.</p>
-          <div className="ingest-row">
-            <input type="file" multiple accept={ACCEPT} aria-label="Drop or browse images" disabled={running} onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
-            <button type="submit" disabled={running}>
-              ➕ Add frames
-            </button>
-          </div>
-        </form>
+        <FileDrop
+          accept={ACCEPT}
+          disabled={running}
+          onFiles={(dropped) => {
+            setFiles(dropped);
+            setNotice(null);
+          }}
+          onRejected={(n) => setNotice(`${n} dropped file(s) are not pictures of a known type and were left out.`)}
+          className="ingest-box ingest-drop"
+        >
+          <form onSubmit={onUpload}>
+            <h4>Upload files</h4>
+            <p className="muted ingest-what">Pictures from your browser: a few at a time. Drop any number of them anywhere in this box, or choose them.</p>
+            <div className="ingest-row">
+              <input type="file" multiple accept={ACCEPT} aria-label="Drop or browse images" disabled={running} onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+              <button type="submit" disabled={running}>
+                ➕ Add frames
+              </button>
+            </div>
+            {files.length > 0 && (
+              <p className="ingest-ready" role="status">
+                <strong>{files.length}</strong> picture{files.length === 1 ? "" : "s"} ready — press Add frames.
+              </p>
+            )}
+          </form>
+        </FileDrop>
         <form onSubmit={onFolder} className="ingest-box">
           <h4>Import a folder</h4>
           <p className="muted ingest-what">Every picture in one folder on this computer, in one go. The way to bring in many pictures.</p>
