@@ -1042,6 +1042,17 @@ test("the numbers are boxes; clicking Unlabeled turns the grid to that View", as
   expect(screen.getByTestId("kpi-class-NG")).toHaveAttribute("aria-pressed", "true");
 });
 
+test("clicking the View that is already open reads it again, so Unlabeled shows what is left after labeling", async () => {
+  render(<ClassifyView camera="camA" />);
+  await cardEl("a.png");
+  await userEvent.click(screen.getByTestId("kpi-unlabeled"));
+  await waitFor(() => expect(gridCalls().at(-1)!.url).toContain("view=Unlabeled"));
+  const before = gridCalls().length;
+  await userEvent.click(screen.getByTestId("kpi-unlabeled")); // the same View, after cards were labeled in place
+  await waitFor(() => expect(gridCalls().length).toBeGreaterThan(before));
+  expect(gridCalls().at(-1)!.url).toContain("view=Unlabeled");
+});
+
 test("clicking a box from Scatter or Outliers goes back to the grid on that View", async () => {
   render(<ClassifyView camera="camA" />);
   await cardEl("a.png");

@@ -177,10 +177,14 @@ export default function ClassifyView({ camera, product, focus }: { camera: strin
     if (st) setAuto({ on: false, classes: st.classes, minMargin: null });
   }, [st?.feature]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Answers can arrive out of order (a quick change of View, a label while the page is loading): only the newest request counts.
+  const gridRequest = useRef(0);
   const loadGrid = useCallback(async () => {
     if (!camera || !feature || !st) return;
+    const mine = ++gridRequest.current;
     try {
       const g = await api.classifyGrid(camera, search ? { ...query, search } : query, page);
+      if (mine !== gridRequest.current) return;
       setGrid(g);
       if (g.page !== page) setPage(g.page);
     } catch (e) {
@@ -208,6 +212,17 @@ export default function ClassifyView({ camera, product, focus }: { camera: strin
   const bump = () => {
     setRevision((r) => r + 1);
     loadState();
+  };
+
+  // A box or a chip leads to the grid's View of those pictures, from wherever the page is. The cards of a View are changed in place
+  // while labeling (a labeled one stays on the page), so choosing the View that is already open reads it again: that is how "Unlabeled"
+  // shows what is left.
+  const pickView = (v: string) => {
+    const same = v === view && mode === "grid" && !search;
+    setSearch("");
+    setMode("grid");
+    if (same) bump();
+    else setView(v);
   };
 
   // An action on the picture that is not about the open ROI's counts (the product label, a mute): reload everything after it.
@@ -465,11 +480,7 @@ export default function ClassifyView({ camera, product, focus }: { camera: strin
           feature={feature}
           revision={revision}
           outdated={st.stale.goldens || st.stale.frames || (st.missing_methods ?? []).includes("resnet50")}
-          onPick={(v) => {
-            setSearch("");
-            setView(v);
-            setMode("grid");
-          }}
+          onPick={pickView}
         />
       </PanelSection>
     ) : null;
@@ -543,12 +554,7 @@ export default function ClassifyView({ camera, product, focus }: { camera: strin
         <ClassifyKpis
           state={st}
           view={mode === "grid" && !search ? view : null}
-          onPick={(v) => {
-            // A box leads to the grid's View of those pictures, from wherever the page is.
-            setSearch("");
-            setMode("grid");
-            setView(v);
-          }}
+          onPick={pickView}
         />
       )}
 
