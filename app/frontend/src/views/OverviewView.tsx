@@ -234,55 +234,57 @@ export default function OverviewView({
       )}
       {cams.length === 0 && <p>No cameras yet — use “New camera” above.</p>}
       {cams.length > 0 && shown.length === 0 && <p>No camera matches the tag filter.</p>}
-      {shown.map((cam) => {
-        const selected = cam.camera === camera;
-        return (
-          <section
-            key={cam.camera}
-            aria-label={`Camera ${cam.camera}`}
-            style={{
-              border: `2px solid ${selected ? "var(--accent)" : "var(--border)"}`,
-              borderRadius: "var(--radius)",
-              background: "var(--panel)",
-              padding: 12,
-              margin: "12px 0",
-            }}
-          >
-            <header className="camera-head">
-              <div className="camera-head-top">
-                <h3 title={cam.camera}>{cam.camera}</h3>
-                <span className="muted camera-head-used" title="The latest picture ingested, label, golden, deletion, ROI change or version of this camera">
-                  {cam.last_used ? `last used ${timeOf(cam.last_used)}` : "never used"}
-                </span>
-                <button aria-pressed={selected} aria-label={`Select camera ${cam.camera}`} onClick={() => onSelectCamera(cam.camera)}>
-                  {selected ? "✓ Selected" : "Select"}
-                </button>
-                <CameraDelete
-                  camera={cam.camera}
-                  onDeleted={(name) => {
-                    setCams((list) => (list ?? []).filter((c) => c.camera !== name));
-                    loadTags();
-                    onCameraDeleted?.(name);
-                  }}
-                />
+      <div className="camera-grid">
+        {shown.map((cam) => {
+          const selected = cam.camera === camera;
+          return (
+            <section
+              key={cam.camera}
+              aria-label={`Camera ${cam.camera}`}
+              style={{
+                border: `2px solid ${selected ? "var(--accent)" : "var(--border)"}`,
+                borderRadius: "var(--radius)",
+                background: "var(--panel)",
+                padding: 12,
+                minWidth: 0,
+              }}
+            >
+              <header className="camera-head">
+                <div className="camera-head-top">
+                  <h3 title={cam.camera}>{cam.camera}</h3>
+                  <span className="muted camera-head-used" title="The latest picture ingested, label, golden, deletion, ROI change or version of this camera">
+                    {cam.last_used ? `last used ${timeOf(cam.last_used)}` : "never used"}
+                  </span>
+                  <button aria-pressed={selected} aria-label={`Select camera ${cam.camera}`} onClick={() => onSelectCamera(cam.camera)}>
+                    {selected ? "✓ Selected" : "Select"}
+                  </button>
+                  <CameraDelete
+                    camera={cam.camera}
+                    onDeleted={(name) => {
+                      setCams((list) => (list ?? []).filter((c) => c.camera !== name));
+                      loadTags();
+                      onCameraDeleted?.(name);
+                    }}
+                  />
+                </div>
+                <div className="camera-head-tags">
+                  {cam.products.length > 0 && <span style={chip}>products: {cam.products.join(", ")}</span>}
+                  <TagEditor tags={cam.tags ?? []} suggestions={allTags} onChange={(t) => void saveTags(cam.camera, t)} label={`Add tag to ${cam.camera}`} />
+                </div>
+              </header>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 20, marginTop: 10, alignItems: "center" }}>
+                <CameraPicture cam={cam} onSelect={() => onSelectCamera(cam.camera)} />
+                <div data-testid={`kpis-${cam.camera}`} style={{ display: "flex", flexWrap: "wrap", gap: 20 }}>
+                  <Kpi value={cam.kpis.pictures} label="pictures" />
+                  <Kpi value={cam.kpis.labeled} label="labels" />
+                  <Kpi value={cam.kpis.goldens} label="goldens" />
+                  <Kpi value={cam.kpis.versions} label="versions" />
+                </div>
               </div>
-              <div className="camera-head-tags">
-                {cam.products.length > 0 && <span style={chip}>products: {cam.products.join(", ")}</span>}
-                <TagEditor tags={cam.tags ?? []} suggestions={allTags} onChange={(t) => void saveTags(cam.camera, t)} label={`Add tag to ${cam.camera}`} />
-              </div>
-            </header>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 20, marginTop: 10, alignItems: "center" }}>
-              <CameraPicture cam={cam} onSelect={() => onSelectCamera(cam.camera)} />
-              <div data-testid={`kpis-${cam.camera}`} style={{ display: "flex", flexWrap: "wrap", gap: 20 }}>
-                <Kpi value={cam.kpis.pictures} label="pictures" />
-                <Kpi value={cam.kpis.labeled} label="labels" />
-                <Kpi value={cam.kpis.goldens} label="goldens" />
-                <Kpi value={cam.kpis.versions} label="versions" />
-              </div>
-            </div>
-          </section>
-        );
-      })}
+            </section>
+          );
+        })}
+      </div>
     </section>
   );
 }
