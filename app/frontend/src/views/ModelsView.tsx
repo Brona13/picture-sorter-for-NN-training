@@ -18,12 +18,13 @@ interface Draft {
   name: string;
   include: boolean;
   thumb: string; // the collection's picture
+  classThumbs: Record<string, string>; // the classes' pictures by class name in lower case; kept for classes no dataset has now
   rows: Record<string, Row>;
 }
 
 const DEFAULT_OK = "#06e52b";
 const DEFAULT_NG = "#f44336";
-const EMPTY: Draft = { name: "", include: false, thumb: "", rows: {} };
+const EMPTY: Draft = { name: "", include: false, thumb: "", classThumbs: {}, rows: {} };
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -58,7 +59,7 @@ export function draftOf(m: ModelDetail): Draft {
       thumb: d.thumb ?? "",
     };
   }
-  return { name: m.name, include: m.include_without_box, thumb: m.thumb ?? "", rows };
+  return { name: m.name, include: m.include_without_box, thumb: m.thumb ?? "", classThumbs: m.class_thumbs ?? {}, rows };
 }
 
 const sizesText = (f: ModelFreeze) =>
@@ -168,7 +169,7 @@ export default function ModelsView() {
   }, [chosenKey, editing]);
 
   const saved = current ? JSON.stringify(payload(draftOf(current), order)) : "";
-  const thumbsChanged = !!current && (draft.thumb !== (current.thumb ?? "") || chosen.some((c) => draft.rows[c.camera].thumb !== (current.datasets.find((d) => d.camera === c.camera)?.thumb ?? "")));
+  const thumbsChanged = !!current && (JSON.stringify(draft.classThumbs) !== JSON.stringify(current.class_thumbs ?? {}) || draft.thumb !== (current.thumb ?? "") || chosen.some((c) => draft.rows[c.camera].thumb !== (current.datasets.find((d) => d.camera === c.camera)?.thumb ?? "")));
   const dirty = !current || chosenKey !== saved || thumbsChanged || draft.name.trim() !== current.name || draft.include !== current.include_without_box;
 
   const save = async () => {
@@ -177,8 +178,8 @@ export default function ModelsView() {
     try {
       const withThumbs = chosen.map((c) => (draft.rows[c.camera].thumb ? { ...c, thumb: draft.rows[c.camera].thumb } : c));
       const m = current
-        ? await api.updateModel(current.id, { name: draft.name, datasets: withThumbs, include_without_box: draft.include, thumb: draft.thumb })
-        : await api.createModel(draft.name, withThumbs, draft.include, draft.thumb);
+        ? await api.updateModel(current.id, { name: draft.name, datasets: withThumbs, include_without_box: draft.include, thumb: draft.thumb, class_thumbs: draft.classThumbs })
+        : await api.createModel(draft.name, withThumbs, draft.include, draft.thumb, draft.classThumbs);
       setCurrent(m);
       setDraft(draftOf(m));
       reload();
@@ -389,7 +390,24 @@ export default function ModelsView() {
                 <ul aria-label="Classes">
                   {preview.classes.map((c) => (
                     <li key={c.id}>
-                      <span aria-hidden="true" style={{ display: "inline-block", width: 12, height: 12, background: c.color, marginRight: 6 }} />
+                      <ThumbSlot
+                        label={`class ${c.name}`}
+                        kind="collection"
+                        thumb={draft.classThumbs[c.name.toLowerCase()] ?? ""}
+                        placeholder={api.thumbnailDefaultUrl("collection")}
+                        width={54}
+                        height={36}
+                        convert={async (f) => (await api.makeThumbnail("collection", f)).thumb}
+                        onChange={(thumb) =>
+                          setDraft((d) => {
+                            const next = { ...d.classThumbs };
+                            if (thumb) next[c.name.toLowerCase()] = thumb;
+                            else delete next[c.name.toLowerCase()];
+                            return { ...d, classThumbs: next };
+                          })
+                        }
+                      />{" "}
+                      <span aria-hidden="true" style={{ display: "inline-block", width: 12, height: 12, background: c.color, margin: "0 6px 0 4px" }} />
                       {c.name} <span className="muted">({c.datasets.join(", ")})</span>
                     </li>
                   ))}

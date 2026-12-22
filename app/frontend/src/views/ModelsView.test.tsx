@@ -62,7 +62,7 @@ test("ticking a camera pins its newest freeze, shows the class list and creates 
   await userEvent.click(screen.getByRole("button", { name: "Create model" }));
   await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/models")).toBe(true));
   expect(calls.find((c) => c.url === "/models" && c.method === "POST")!.body).toEqual({
-    name: "Round one", datasets: [{ camera: "camA", version_id: 12 }], include_without_box: false, thumb: "",
+    name: "Round one", datasets: [{ camera: "camA", version_id: 12 }], include_without_box: false, thumb: "", class_thumbs: {},
   });
 });
 
@@ -93,7 +93,7 @@ test("a saved model offers the newer freeze and saves the change", async () => {
   expect(screen.getByRole("button", { name: /^Build/ })).toBeDisabled(); // unsaved change
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
-  expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ name: "Round one", datasets: [{ camera: "camA", version_id: 12 }], include_without_box: false, thumb: "" });
+  expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ name: "Round one", datasets: [{ camera: "camA", version_id: 12 }], include_without_box: false, thumb: "", class_thumbs: {} });
   await waitFor(() => expect(screen.getByRole("button", { name: /^Build/ })).toBeEnabled());
 });
 
@@ -169,4 +169,21 @@ test("pictures shared by two datasets are listed and a conflicting label is flag
   const box = await screen.findByLabelText("Shared pictures");
   expect(box).toHaveTextContent("camA and camB share 4 pictures");
   expect(box).toHaveTextContent("1 labelled OK in one and NG in the other");
+});
+
+test("a class picture is set from the class list and saved with the model", async () => {
+  const calls = mockServer({
+    "GET /models/7": () => detail(),
+    "POST /models/thumbnail/collection": () => ({ thumb: "CLASSPIC" }),
+    "PUT /models/7": () => detail({ class_thumbs: { "cama-ok": "CLASSPIC" } }),
+  });
+  render(<ModelsView />);
+  await userEvent.click(await screen.findByRole("button", { name: "Round one" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Thumbnail of class camA-OK" }));
+  await userEvent.upload(screen.getByLabelText("Choose a picture file"), new File([new Uint8Array([1])], "p.png", { type: "image/png" }));
+  await screen.findByAltText("Chosen picture");
+  await userEvent.click(screen.getByRole("button", { name: "Accept" }));
+  await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+  expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({ class_thumbs: { "cama-ok": "CLASSPIC" } });
 });

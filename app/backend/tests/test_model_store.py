@@ -242,7 +242,7 @@ class SchemaTests(ModelApiCase):
             con.commit()
         finally:
             con.close()
-        con = db.connect()  # connecting upgrades 10 -> 12
+        con = db.connect()  # connecting upgrades 10 -> 13
         try:
             tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertTrue({"models", "model_builds", "model_build_items"} <= tables)

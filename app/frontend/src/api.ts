@@ -1722,6 +1722,8 @@ export interface ModelSummary {
 export interface ModelDetail extends ModelSummary {
   /** The collection's picture (base64 text); empty = the placeholder. */
   thumb: string;
+  /** The classes' pictures by class name in lower case (also of classes no dataset has now). */
+  class_thumbs: Record<string, string>;
   datasets: ModelDataset[];
   build_list: ModelBuild[];
   next_build: { number: number; collection_name: string };
@@ -1743,13 +1745,13 @@ export const api = {
   modelOverlap: (datasets: ModelDatasetInput[]) => request<ModelOverlap>("/models/overlap", post({ datasets })),
   models: () => request<{ models: ModelSummary[] }>("/models"),
   model: (id: number) => request<ModelDetail>(`/models/${id}`),
-  createModel: (name: string, datasets: ModelDatasetInput[], include_without_box: boolean, thumb = "") =>
-    request<ModelDetail>("/models", post({ name, datasets, include_without_box, thumb })),
+  createModel: (name: string, datasets: ModelDatasetInput[], include_without_box: boolean, thumb = "", class_thumbs: Record<string, string> = {}) =>
+    request<ModelDetail>("/models", post({ name, datasets, include_without_box, thumb, class_thumbs })),
   /** A picture cut to the shape of a DS thumbnail (nothing is stored; the model keeps it when it is saved). */
   makeThumbnail: (kind: "collection" | "dataset", file: Blob) =>
     request<{ thumb: string }>(`/models/thumbnail/${kind}`, { method: "POST", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file }),
   thumbnailDefaultUrl: (kind: "collection" | "dataset") => `/api/models/thumbnail-default/${kind}`,
-  updateModel: (id: number, body: { name?: string; datasets?: ModelDatasetInput[]; include_without_box?: boolean; thumb?: string }) =>
+  updateModel: (id: number, body: { name?: string; datasets?: ModelDatasetInput[]; include_without_box?: boolean; thumb?: string; class_thumbs?: Record<string, string> }) =>
     request<ModelDetail>(`/models/${id}`, send("PUT", body)),
   buildModel: (id: number) => request<ModelBuild>(`/models/${id}/build`, post()),
   modelZipUrl: (id: number, number: number) => `/api/models/${id}/builds/${number}/zip`,

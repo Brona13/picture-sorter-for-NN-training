@@ -84,6 +84,24 @@ def _dataset(raw: dict, position: int) -> dict:
     return out
 
 
+def _class_thumbs(raw: object) -> dict[str, str]:
+    """The classes' pictures by class name (lower case). Kept for every name given, also for a class no dataset has now, so a class
+    that comes back after the datasets were changed has its picture again."""
+    if raw is None or raw == {}:
+        return {}
+    if not isinstance(raw, dict):
+        raise ModelError("The class pictures must be a name-to-picture map.")
+    out: dict[str, str] = {}
+    for name, value in raw.items():
+        try:
+            thumb = ds_thumbs.clean(value, ds_thumbs.COLLECTION)
+        except ds_thumbs.ThumbError as exc:
+            raise ModelError(f"Class {name}: {exc}") from exc
+        if thumb and str(name).strip():
+            out[str(name).strip().lower()] = thumb  # lower(), as the page keys them (casefold differs from it for a few letters)
+    return out
+
+
 def _collection_thumb(value: object) -> str:
     try:
         return ds_thumbs.clean(value, ds_thumbs.COLLECTION)
@@ -222,6 +240,7 @@ def _model(con: sqlite3.Connection, row: sqlite3.Row, detail: bool) -> dict:
         last = builds[0] if builds else None
         out["datasets"] = states
         out["thumb"] = row["thumb"]
+        out["class_thumbs"] = json.loads(row["class_thumbs_json"])
         out["build_list"] = builds
         # what the next build would be: the number, the collection name, and whether anything changed since the last one
         number = (last["number"] if last else 0) + 1
@@ -248,18 +267,19 @@ def get_model(model_id: int) -> dict:
         con.close()
 
 
-def create_model(name: str, datasets: list, include_without_box: bool = False, thumb: str = "") -> dict:
+def create_model(name: str, datasets: list, include_without_box: bool = False, thumb: str = "", class_thumbs: dict | None = None) -> dict:
     name = _name(name)
     cleaned = _datasets(datasets)
     thumb = _collection_thumb(thumb)
+    class_pics = _class_thumbs(class_thumbs)
     now = time.time()
     con = db.connect()
     try:
         _other_folder_clash(con, name, None)
         try:
             cur = con.execute(
-                "INSERT INTO models(name, created, updated, include_without_box, datasets_json, thumb) VALUES (?,?,?,?,?,?)",
-                (name, now, now, 1 if include_without_box else 0, json.dumps(cleaned), thumb),
+                "INSERT INTO models(name, created, updated, include_without_box, datasets_json, thumb, class_thumbs_json) VALUES (?,?,?,?,?,?,?)",
+                (name, now, now, 1 if include_without_box else 0, json.dumps(cleaned), thumb, json.dumps(class_pics)),
             )
         except sqlite3.IntegrityError:
             raise ModelError(f"A model named '{name}' already exists.") from None
@@ -271,6 +291,7 @@ def create_model(name: str, datasets: list, include_without_box: bool = False, t
 
 def update_model(
     model_id: int, name: str | None = None, datasets: list | None = None, include_without_box: bool | None = None, thumb: str | None = None,
+    class_thumbs: dict | None = None,
 ) -> dict:
     """Change what is given (``thumb``: the collection's picture, ``""`` back to the placeholder). A new name only affects later builds: the zips already written stay where they are."""
     con = db.connect()
@@ -280,11 +301,12 @@ def update_model(
         new_datasets = row["datasets_json"] if datasets is None else json.dumps(_datasets(datasets))
         new_box = row["include_without_box"] if include_without_box is None else (1 if include_without_box else 0)
         new_thumb = row["thumb"] if thumb is None else _collection_thumb(thumb)
+        new_class_thumbs = row["class_thumbs_json"] if class_thumbs is None else json.dumps(_class_thumbs(class_thumbs))
         _other_folder_clash(con, new_name, model_id)
         try:
             con.execute(
-                "UPDATE models SET name=?, updated=?, include_without_box=?, datasets_json=?, thumb=? WHERE id=?",
-                (new_name, time.time(), new_box, new_datasets, new_thumb, model_id),
+                "UPDATE models SET name=?, updated=?, include_without_box=?, datasets_json=?, thumb=?, class_thumbs_json=? WHERE id=?",
+                (new_name, time.time(), new_box, new_datasets, new_thumb, new_class_thumbs, model_id),
             )
         except sqlite3.IntegrityError:
             raise ModelError(f"A model named '{new_name}' already exists.") from None
@@ -311,7 +333,7 @@ def build(model_id: int) -> dict:
         collection_name = ds_export.build_name(row["name"], number)
         dest = models_dir() / folder_name(row["name"], model_id) / f"{_UNSAFE.sub('-', collection_name).strip(' .')}.zip"
         entries = [ds_export.Entry(d["camera"], d["version_id"], _sub(d), d.get("thumb", "")) for d in datasets]
-        built = ds_export.export_collection(dest, collection_name, entries, include, row["thumb"])
+        built = ds_export.export_collection(dest, collection_name, entries, include, row["thumb"], json.loads(row["class_thumbs_json"]))
         try:
             cur = con.execute(
                 "INSERT INTO model_builds(model_id, number, collection_name, created, zip_path, written, include_without_box, datasets_json, report_json) "

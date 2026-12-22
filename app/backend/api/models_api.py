@@ -51,6 +51,7 @@ class CreateBody(BaseModel):
     datasets: list[DatasetBody]
     include_without_box: bool = False
     thumb: str = ""  # the collection's picture as base64 text
+    class_thumbs: dict[str, str] | None = None  # the classes' pictures by class name
 
 
 class UpdateBody(BaseModel):
@@ -58,6 +59,7 @@ class UpdateBody(BaseModel):
     datasets: list[DatasetBody] | None = None
     include_without_box: bool | None = None
     thumb: str | None = None  # the collection's picture; empty = the placeholder, absent = unchanged
+    class_thumbs: dict[str, str] | None = None  # the classes' pictures by class name; absent = unchanged, else the whole map
 
 
 class PreviewBody(BaseModel):
@@ -106,7 +108,7 @@ def list_models() -> dict:
 
 @router.post("/models", status_code=201)
 def create_model(body: CreateBody) -> dict:
-    return _call(model_store.create_model, body.name, _raw(body.datasets), body.include_without_box, body.thumb)
+    return _call(model_store.create_model, body.name, _raw(body.datasets), body.include_without_box, body.thumb, body.class_thumbs)
 
 
 @router.get("/models/{model_id}")
@@ -118,7 +120,7 @@ def get_model(model_id: int) -> dict:
 def update_model(model_id: int, body: UpdateBody) -> dict:
     return _call(
         model_store.update_model, model_id, body.name,
-        None if body.datasets is None else _raw(body.datasets), body.include_without_box, body.thumb,
+        None if body.datasets is None else _raw(body.datasets), body.include_without_box, body.thumb, body.class_thumbs,
     )
 
 
