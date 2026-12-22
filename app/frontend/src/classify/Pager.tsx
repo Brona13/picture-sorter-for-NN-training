@@ -45,8 +45,8 @@ export default function Pager({ grid, settings, onPage, onSettings, where, searc
     if (search?.open && opened.current) input.current?.focus();
     opened.current = false;
   }, [search?.open]);
-  // The sizes and the columns the server knows (whole rows of 3 to 8 columns); the columns shown on a wide window are not among them.
-  const sizeCols = columns?.serverCols ?? settings.cols;
+  // The columns the server stores stay as they are (`serverCols`); the sizes are whole rows of the columns shown.
+  const storedCols = columns?.serverCols ?? settings.cols;
   const start = (grid.page - 1) * grid.per_page;
   const end = Math.min(start + grid.per_page, grid.total);
   const atStart = grid.page <= 1;
@@ -112,10 +112,10 @@ export default function Pager({ grid, settings, onPage, onSettings, where, searc
         <select
           aria-label={`Per page ${where}`}
           value={settings.per_page}
-          onChange={(e) => onSettings(Number(e.target.value), sizeCols)}
+          onChange={(e) => onSettings(Number(e.target.value), storedCols)}
         >
           {/* whole rows only; a size remembered from before stays in the list while it is the current one */}
-          {[...new Set([...perPageOptions(sizeCols), settings.per_page])].sort((a, b) => a - b).map((n) => (
+          {[...new Set([...perPageOptions(settings.cols), settings.per_page])].sort((a, b) => a - b).map((n) => (
             <option key={n}>{n}</option>
           ))}
         </select>

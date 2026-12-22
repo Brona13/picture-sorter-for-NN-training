@@ -168,12 +168,14 @@ describe("columns on a wide window", () => {
     expect(within(select).getByRole("option", { name: /^Auto \(\d+\)$/ })).toBeInTheDocument();
     await user.selectOptions(select, "10");
     expect(columnsOf()).toBe("repeat(10, minmax(0, 1fr))");
-    // Per page still asks the server for sizes it knows: whole rows of the grid's own 4 columns, not of the 10 shown.
+    // Per page offers whole rows of the columns shown (10 here), and still sends the grid's own 4 columns to the server.
     cleanup();
     const settingsSeen = vi.fn();
-    render(<CardGrid items={names} keyOf={(f) => f} settings={settings} onSettings={(a, b) => settingsSeen(a, b)} page={1} onPage={() => {}} where="t2" renderCard={(f) => <li key={f}>{f}</li>} />);
-    await user.selectOptions(screen.getAllByLabelText("Per page t2 top")[0], "16");
-    expect(settingsSeen).toHaveBeenCalledWith(16, 4);
+    render(<CardGrid items={names} keyOf={(f) => f} settings={{ ...settings, per_page: 20 }} onSettings={(a, b) => settingsSeen(a, b)} page={1} onPage={() => {}} where="t2" renderCard={(f) => <li key={f}>{f}</li>} />);
+    const sizes = within(screen.getAllByLabelText("Per page t2 top")[0]).getAllByRole("option").map((o) => Number(o.textContent));
+    expect(sizes.every((n) => n % 10 === 0 || n === 20)).toBe(true);
+    await user.selectOptions(screen.getAllByLabelText("Per page t2 top")[0], "40");
+    expect(settingsSeen).toHaveBeenCalledWith(40, 4);
     cleanup();
     render(<Held />);
     widen(2560); // a very wide window has its own memory

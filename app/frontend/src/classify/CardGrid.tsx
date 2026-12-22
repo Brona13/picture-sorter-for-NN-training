@@ -1,4 +1,5 @@
 import { Fragment, ReactNode, useEffect, useRef, useState } from "react";
+import { fitPerPage } from "./gridSizes";
 import { autoColumns, ColumnChoice, isRoomy, readColumnMemory, rememberColumns, useWidthClass, WIDE_COLS } from "./gridColumns";
 import Pager, { PagerGrid, PagerSettings } from "./Pager";
 
@@ -131,9 +132,17 @@ export default function CardGrid<T>({
         onChoose: (c: ColumnChoice) => {
           onGridChange?.();
           setMemory(rememberColumns(widthOf, c));
+          const next = c === "auto" ? resolved : c;
+          if (next !== shownCols) onSettings(fitPerPage(settings.per_page, shownCols, next), settings.cols);
         },
       }
     : undefined;
+
+  // Whole rows at any width: when the columns shown change (a resized window), the page size follows; only the last page ends short.
+  const misfit = roomy && settings.per_page % shownCols !== 0;
+  useEffect(() => {
+    if (misfit) onSettings(fitPerPage(settings.per_page, shownCols, shownCols), settings.cols);
+  }, [misfit, shownCols, settings.per_page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const perPage = settings.per_page;
   const nPages = Math.max(1, Math.ceil(list.length / perPage));
