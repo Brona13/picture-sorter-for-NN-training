@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, ChainNode, flowPictureUrl, frameCutoutUrl, frameImageUrl, FramesResponse, PRODUCTS_RENAMED, RoiInfo, RoisResponse, roiThumbUrl } from "../api";
 import AnchorSection from "../chain/AnchorSection";
 import { useNodeName } from "../chain/useNodeName";
+import PictureSourceSection from "../chain/PictureSourceSection";
 import RegionSection from "../chain/RegionSection";
 import SidePanel from "../SidePanel";
 import ProductNamesEditor from "../classify/ProductNamesEditor";
@@ -168,6 +169,7 @@ export default function RoiEditorView({ camera, product, focus }: { camera: stri
 
   const anchorPanel = roiNode ? (
     <>
+      <PictureSourceSection key={`${roiNode.id}:${roiNode.through?.whole ?? ""}`} camera={camera} roi={roiNode} onChanged={() => { loadAnchor(); void reload(); }} onError={setError} />
       <RegionSection key={`${roiNode.id}:${roiNode.region ?? ""}:${roiNode.region_source ?? ""}`} camera={camera} roi={roiNode} onChanged={() => { loadAnchor(); void reload(); }} onError={setError} />
       <AnchorSection
         key={`${roiNode.id}:${roiNode.anchor?.detector ?? ""}:${roiNode.anchor?.target ?? ""}:${roiNode.anchor?.mode ?? ""}`}

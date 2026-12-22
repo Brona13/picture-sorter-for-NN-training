@@ -239,7 +239,7 @@ def set_anchor(camera: str, feature: str, detector: str, target: str, frame: str
         raise AnchorError(f"Unknown ROI: {feature}")
     import roi_input  # noqa: PLC0415
 
-    if roi_input.get_input(camera, feature):
+    if roi_input.stored_input(camera, feature):
         raise AnchorError(f"{feature} reads a Picture edits box; remove that arrow first.")
     if mode not in MODES:
         raise AnchorError("The mode is box or rect.")

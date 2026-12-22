@@ -28,8 +28,9 @@ def _key(feature: str) -> str:
     return f"{KEY_PREFIX}{feature}"
 
 
-def get_input(camera: str, feature: str, con=None) -> dict | None:
-    """The stored input of a ROI (``{"box": id}``), or ``None``. Reads through ``con`` when the caller holds one.
+def stored_input(camera: str, feature: str, con=None) -> dict | None:
+    """The input a ROI was given by a line from a Picture edits box (``{"box": id}``), or ``None``. Reads through ``con`` when the
+    caller holds one. What the chain draws: it does not know the cut-out a Classifier gets through a Dedup box (``get_input``).
 
     A Dedup box (``dedup:N``) has no setting of its own: the Picture edits box a line comes from is its input."""
     if flow.kind_of(feature) == "dedup":
@@ -50,6 +51,106 @@ def get_input(camera: str, feature: str, con=None) -> dict | None:
     return data if isinstance(data, dict) and isinstance(data.get("box"), str) else None
 
 
+def _raw(camera: str, feature: str, con=None) -> dict | None:
+    raw = _setting(camera, _key(feature), con)
+    try:
+        data = json.loads(raw) if isinstance(raw, str) and raw else None
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _setting(camera: str, key: str, con=None) -> str | None:
+    if con is None:
+        return db.get_setting(camera, key)
+    row = con.execute("SELECT value FROM settings WHERE camera=? AND key=?", (camera, key)).fetchone()
+    return row["value"] if row else None
+
+
+def _boxes(raw, single: bool = False) -> list[str]:
+    """Box ids out of a setting: a JSON list, or (``single``) one bare id as older versions stored it."""
+    if not isinstance(raw, str) or not raw:
+        return []
+    if not raw.startswith("["):
+        return [raw] if single else []
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return []
+    return [b for b in parsed if isinstance(b, str)] if isinstance(parsed, list) else []
+
+
+def _feeding(camera: str, feature: str, con=None) -> list[str]:
+    """The Dedup boxes feeding a Classifier: its plain inputs, the Muted dot ones and the ones with a line into a class dot."""
+    boxes = _boxes(_setting(camera, f"{db.DEDUP_INPUT_KEY}{feature}", con), single=True)
+    boxes += _boxes(_setting(camera, f"{db.DEDUP_MUTED_KEY}{feature}", con))
+    raw = _setting(camera, f"{db.CLASS_LINES_KEY}{feature}", con)
+    try:
+        lines = json.loads(raw) if isinstance(raw, str) and raw else []
+    except ValueError:
+        lines = []
+    for line in lines if isinstance(lines, list) else []:
+        other = line.get("box") if isinstance(line, dict) else None
+        if isinstance(other, str) and other.startswith("dedup:"):
+            boxes.append(other)
+    return list(dict.fromkeys(boxes))
+
+
+def whole_chosen(camera: str, feature: str, con=None) -> bool:
+    """The Classifier was told to use the whole picture although a Picture edits box lies above its Dedup box."""
+    return bool((_raw(camera, feature, con) or {}).get("whole"))
+
+
+def through_dedup(camera: str, feature: str, con=None) -> dict | None:
+    """The Picture edits box whose cut-out reaches a Classifier through the Dedup boxes feeding it: ``{"box": "crop:N", "via":
+    "dedup:M"}``, or ``None`` when no Dedup box feeds it, a box has no Picture edits box above it (Dedup boxes may be chained), or the
+    boxes disagree. A Classifier that follows a detector never has one."""
+    if flow.kind_of(feature) == "dedup":
+        return None
+    feeding = _feeding(camera, feature, con)
+    if not feeding:
+        return None
+    import anchor  # noqa: PLC0415
+
+    if anchor.get_anchor(camera, feature, con):
+        return None
+    graph = flow.load_graph(camera)
+    found: set[tuple[str, str]] = set()
+    for box in dict.fromkeys(feeding):
+        cur, seen = box, set()
+        while flow.kind_of(cur) == "dedup" and cur in graph["nodes"] and cur not in seen:
+            seen.add(cur)
+            parent = flow.parent_of(graph, cur)
+            if parent and flow.kind_of(parent) == "crop":
+                found.add((parent, box))
+                break
+            cur = parent or ""
+        else:
+            return None  # this box does not stand behind a Picture edits box
+    crops = {c for c, _ in found}
+    if len(crops) != 1:
+        return None
+    return {"box": next(iter(crops)), "via": sorted(b for _, b in found)[0]}
+
+
+def get_input(camera: str, feature: str, con=None) -> dict | None:
+    """The Picture edits box a ROI is cut from: its own line (``stored_input``), else the one above the Dedup box that feeds it
+    (v1.188.0: the cut-out follows the pictures through the Dedup box), unless the whole picture was chosen for it."""
+    stored = stored_input(camera, feature, con)
+    if stored or flow.kind_of(feature) == "dedup" or whole_chosen(camera, feature, con):
+        return stored
+    found = through_dedup(camera, feature, con)
+    return {"box": found["box"]} if found else None
+
+
+def set_whole(camera: str, feature: str, whole: bool) -> None:
+    """Choose the whole picture for a Classifier whose cut-out would come through a Dedup box (``False``: back to the cut-out)."""
+    if whole:
+        db.set_setting(camera, _key(feature), json.dumps({"whole": True}))
+    elif whole_chosen(camera, feature):
+        clear_input(camera, feature)
+
+
 def clear_input(camera: str, feature: str) -> None:
     con = db.connect()
     try:
@@ -63,7 +164,7 @@ def all_inputs(camera: str) -> dict[str, str]:
     """feature -> box id for every ROI of the camera that reads a box."""
     out = {}
     for roi in datamodel.load_rois(camera):
-        spec = get_input(camera, roi.name)
+        spec = stored_input(camera, roi.name)
         if spec:
             out[roi.name] = spec["box"]
     return out
@@ -97,7 +198,7 @@ def set_input(camera: str, feature: str, box: str) -> dict:
     why = problem(flow.load_graph(camera), box)
     if why:
         raise RoiInputError(f"{feature} cannot read {box}: {why}")
-    if not get_input(camera, feature):  # its rectangle was drawn on the whole frame: start from the whole edited picture
+    if not stored_input(camera, feature):  # its rectangle was drawn on the whole frame: start from the whole edited picture
         rois = datamodel.load_rois(camera)
         for r in rois:
             if r.name == feature:

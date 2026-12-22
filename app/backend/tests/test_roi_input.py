@@ -142,3 +142,38 @@ class RoiInputTests(ApiTestCase):
         self.feed("edge")
         self.client.delete(f"{self.roi}/edge")
         self.assertIsNone(roi_input.get_input(CAM, "edge"))
+
+
+class CutOutThroughDedupTests(RoiInputTests):
+    """A Classifier fed by a Dedup box that stands behind a Picture edits box works on the cut-out (v1.188.0)."""
+
+    def chain(self) -> str:
+        self.steps([{"op": "crop", "rect": [0.25, 0.25, 0.5, 0.5]}])
+        dedup = self.client.post(f"{self.flow}/nodes", json={"kind": "dedup"}).json()["id"]
+        self.assertEqual(self.client.post(f"{self.flow}/edges", json={"source": self.box, "target": dedup}).status_code, 201)
+        import dedup_box  # noqa: PLC0415
+
+        dedup_box.set_input(CAM, "seal", dedup)
+        return dedup
+
+    def test_the_cut_out_is_the_default_and_the_whole_picture_can_be_chosen(self) -> None:
+        dedup = self.chain()
+        self.assertEqual(roi_input.get_input(CAM, "seal"), {"box": self.box})
+        self.assertIsNone(roi_input.stored_input(CAM, "seal"))  # no line crop -> Classifier is drawn
+        self.assertEqual(roi_input.through_dedup(CAM, "seal"), {"box": self.box, "via": dedup})
+        path = f"{self.roi}/seal/input"
+        self.assertEqual(self.client.put(path, json={"whole": True}).status_code, 200)
+        self.assertIsNone(roi_input.get_input(CAM, "seal"))
+        self.assertEqual(self.client.put(path, json={"whole": False}).status_code, 200)
+        self.assertEqual(roi_input.get_input(CAM, "seal"), {"box": self.box})
+
+    def test_the_cache_key_changes_with_the_choice(self) -> None:
+        self.chain()
+        roi = engine.resolve_roi(CAM, "seal")
+        cut = classify._roi_cache_key(roi, CAM, "seal")
+        roi_input.set_whole(CAM, "seal", True)
+        self.assertNotEqual(cut, classify._roi_cache_key(roi, CAM, "seal"))
+
+    def test_there_is_nothing_to_choose_without_a_crop_behind_the_dedup_box(self) -> None:
+        r = self.client.put(f"{self.roi}/edge/input", json={"whole": True})
+        self.assertEqual(r.status_code, 422)

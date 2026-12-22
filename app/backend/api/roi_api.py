@@ -92,7 +92,7 @@ def _describe(camera: str, r: ROI, inbox_total: int) -> dict:
         "version_count": len(vl),
         "active_version": active,
         "anchored": anchor.get_anchor(camera, r.name) is not None,
-        "input": (roi_input.get_input(camera, r.name) or {}).get("box"),
+        "input": (roi_input.stored_input(camera, r.name) or {}).get("box"),
         "region": region.get_region(camera, r.name),
         "picture_key": picture_key.of(camera, r.name, r),  # changes when the Classifier's pictures do (its rectangle, edits, anchor, a Box's margins)
     }
@@ -306,13 +306,20 @@ def put_region(camera: str, feature: str, body: RegionBody) -> dict:
 
 
 class InputBody(BaseModel):
-    box: str
+    box: str = ""
+    #: Use the whole picture although a Picture edits box lies above the Dedup box that feeds the Classifier (``False`` with no box: the cut-out).
+    whole: bool | None = None
 
 
 @router.put("/cameras/{camera}/rois/{feature}/input")
 def put_input(camera: str, feature: str, body: InputBody) -> dict:
     """The ROI reads the picture a Picture edits box passes on (filters only; see ``roi_input.py``)."""
     _require_roi(camera, feature)
+    if body.whole is not None and not body.box:
+        if roi_input.through_dedup(camera, feature) is None:
+            raise HTTPException(status_code=422, detail=f"{feature} gets no cut-out through a Dedup box, so there is nothing to choose.")
+        roi_input.set_whole(camera, feature, body.whole)
+        return {"feature": feature, "input": None, "whole": body.whole}
     try:
         return {"feature": feature, "input": roi_input.set_input(camera, feature, body.box)}
     except roi_input.RoiInputError as exc:

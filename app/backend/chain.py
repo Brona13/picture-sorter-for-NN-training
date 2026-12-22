@@ -143,6 +143,12 @@ def _live_names(camera: str, feature: str) -> set[str]:
     return {f for f in names if f not in hidden}
 
 
+def _through(camera: str, feature: str) -> dict | None:
+    """The cut-out a Classifier gets through a Dedup box, and whether it uses it: ``{"box", "via", "whole"}`` (v1.188.0)."""
+    found = roi_input.through_dedup(camera, feature)
+    return {**found, "whole": roi_input.whole_chosen(camera, feature)} if found else None
+
+
 def _roi_node(camera: str, roi: datamodel.ROI, stored: dict) -> dict:
     with applog.timed("chain.roi_node", roi=roi.name):
         return _roi_node_inner(camera, roi, stored)
@@ -187,7 +193,8 @@ def _roi_node_inner(camera: str, roi: datamodel.ROI, stored: dict) -> dict:
         "deleted": len(db.deleted_frames_of(camera)),
         "evaluation": flow.feature_evaluation(camera, roi.name),
         "anchor": anchor.get_anchor(camera, roi.name),
-        "input": (roi_input.get_input(camera, roi.name) or {}).get("box"),
+        "input": (roi_input.stored_input(camera, roi.name) or {}).get("box"),
+        "through": _through(camera, roi.name),
         "region": region.get_region(camera, roi.name),
         "region_source": region.source_kind(camera, roi.name),
     }
@@ -208,7 +215,7 @@ def _edges(camera: str, rois: list[datamodel.ROI], classify: str | None) -> list
 
     classify_id = roi_node_id(classify) if classify else None
     classes = datamodel.classes_for(camera, classify) if classify else []
-    anchored = {r.name for r in rois if anchor.get_anchor(camera, r.name) or roi_input.get_input(camera, r.name) or dedup_box.inputs_of(camera, r.name) or dedup_box.muted_inputs_of(camera, r.name)}  # these hang from their detector, Picture edits or Dedup box instead
+    anchored = {r.name for r in rois if anchor.get_anchor(camera, r.name) or roi_input.stored_input(camera, r.name) or dedup_box.inputs_of(camera, r.name) or dedup_box.muted_inputs_of(camera, r.name)}  # these hang from their detector, Picture edits or Dedup box instead
     detached = {r.name for r in rois if db.get_setting(camera, f"{db.DETACHED_KEY}{r.name}") == "1"}  # drawn without the line from Ingest
     if classify_id and classify not in detached and classify not in anchored:
         add(INGEST_ID, classify_id)  # drawn until the user deletes it or feeds the Classifier from a detector / Picture edits box (it then reads that picture)
@@ -485,7 +492,7 @@ def _canvas(camera: str) -> dict:
             target = roi_node_id(roi.name)
             edges.append({"id": f"{line['box']}#{handle or ''}->{target}#in:{line['class']}", "source": line["box"], "source_handle": handle, "target": target, "target_handle": f"in:{line['class']}", "locked": False})
     for roi in rois:  # a ROI fed by a Picture edits box hangs from it
-        spec = roi_input.get_input(camera, roi.name)
+        spec = roi_input.stored_input(camera, roi.name)
         if spec and spec["box"] in known:
             edges.append({"id": f"{spec['box']}->{roi_node_id(roi.name)}", "source": spec["box"], "source_handle": None, "target": roi_node_id(roi.name), "locked": False})
     return {

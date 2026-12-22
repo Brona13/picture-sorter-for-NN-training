@@ -412,6 +412,8 @@ export interface CameraDeletePreview {
 /** One box of the chain canvas: Ingest, a Classifier (one ROI with its labeling) or a measurement box (see `chain.py`). */
 export interface ChainNode {
   id: string;
+  /** A Classifier: the Picture edits box whose cut-out reaches it through the Dedup box `via`, and whether the whole picture is used instead. */
+  through?: { box: string; via: string; whole: boolean } | null;
   kind: "ingest" | "roi" | "classify" | "crop" | "detector" | "calc" | "evaluation" | "dedup" | "export" | "merge" | "ingest_ok" | "ingest_ng" | "box";
   /** Which step of the two-step solution the box is in: 1 = decide OK / NG (the default), 2 = choose pictures. A step-1 Export is the Freeze module. */
   step?: 1 | 2;
@@ -2069,6 +2071,9 @@ export const api = {
     request<{ feature: string; input: { box: string } }>(`/cameras/${encodeURIComponent(camera)}/rois/${encodeURIComponent(feature)}/input`, send("PUT", { box })),
   setRoiRegion: (camera: string, feature: string, mode: "as_is" | "own") =>
     request<{ feature: string; region: "as_is" | "own" | "own_pending" }>(`/cameras/${encodeURIComponent(camera)}/rois/${encodeURIComponent(feature)}/region`, send("PUT", { mode })),
+  /** A Classifier fed through a Dedup box that stands behind a Picture edits box: `true` = the whole picture, `false` = the cut-out. */
+  setRoiWhole: (camera: string, feature: string, whole: boolean) =>
+    request<{ feature: string; input: null; whole: boolean }>(`/cameras/${encodeURIComponent(camera)}/rois/${encodeURIComponent(feature)}/input`, send("PUT", { whole })),
   clearRoiInput: (camera: string, feature: string) =>
     request<{ feature: string; input: null }>(`/cameras/${encodeURIComponent(camera)}/rois/${encodeURIComponent(feature)}/input`, { method: "DELETE" }),
   clearRoiAnchor: (camera: string, feature: string) =>
