@@ -3,7 +3,7 @@ name: changelog
 description: Version-by-version history of the Picture Sorter, with each version's rules, tests and what was not checked; newest entries first within each section
 status: current
 document_type: changelog
-last_updated: 2026-12-19
+last_updated: 2026-12-22
 ---
 
 # Changelog
@@ -18,11 +18,7 @@ On 2026-11-04 the two sections below were moved here word for word from `docs/cu
 
 ## Cameras and tags (entries v1.25.0 to v1.174.0)
 
-### v1.188.1 - A Classifier behind Dedup works on the Picture edits cut-out
-- A Classifier fed through a Dedup box that stands behind a Picture edits box now shows, compares and scores only the cut-out of that box (before: the whole picture, because only a direct line Picture edits -> Classifier counted).
-- New "Picture" section in the Classifier's right panel (ROI editor): the cut-out (default) or the whole picture. Stored per Classifier (`PUT /rois/{feature}/input` with `{"whole": true|false}`).
-- The chain still draws only real lines; a rectangle drawn earlier on the whole picture now applies to the cut-out.
-
+- **A Classifier behind a Dedup box works on the Picture edits cut-out (v1.188.1).** Before, only a direct line Picture edits -> Classifier counted, so a Classifier fed through Dedup 3 after Picture edits 1 showed, compared and scored the whole picture. Now `roi_input.get_input` inherits the box: for every Dedup box that feeds the Classifier (plain input, Muted dot, class-dot line) it walks up through Dedup boxes to the first Picture edits box; if all agree on one, that is the input. `roi_input.stored_input` is the old, line-only reading and is what the chain still draws (no extra line, no changed layout). The choice is stored as `{"whole": true}` in `roi.input.<feature>` (`PUT /rois/{feature}/input` with `{"whole": true|false}`, 422 when there is no cut-out to choose); the node carries `through: {box, via, whole}`. UI: the "Picture" section (`chain/PictureSourceSection.tsx`) in the ROI editor's right panel. Cache keys change with the input, so scores and embeddings are recomputed once. A ROI rectangle drawn on the whole picture now applies to the cut-out. Tests: `test_roi_input.py` (default cut-out, whole and back, cache key, 422), `PictureSourceSection.test.tsx`; full backend 1243 passed, frontend 1056 passed. Not checked: in a browser; Classifiers fed from several different Picture edits boxes (they use the whole picture).
 - **A 1:1 zoom is kept from picture to picture (v1.188.0).** In every zoomable picture (Picture edits, ROI, lines), choosing **1:1** now holds on the next picture, also one of another size (pixel for pixel, centred). Before, Picture edits went back to fitted on every picture of a cascade. Any other zoom still starts fitted there. `ZoomPane` (new `resetKey`). Test: `ZoomPane.test.tsx`.
 - **Embeddings calculated ahead (v1.188.0).** After an ingest that added pictures, and when the Dedup page opens, the embeddings of every Dedup box of the camera are calculated in the background, with the embedding each box is set to use (`api/embed_ahead_api.py`). They go into the cache that Cluster, Score outliers and the map already read (keyed by the picture's content and the box's crop), so those find them ready, and later pictures only cost the new ones: nothing has to be recalculated, and a picture already done is skipped. The work goes in groups of 64; when you start a job of your own (Cluster, Score outliers...) it gives way after the current group and continues behind it. On the Dedup page the right pane shows "Embeddings are being calculated in the background" with a bar and the count; **Show progress** opens the shared progress overlay (hide it with a click outside or Esc; the work goes on). Nothing shows when there is nothing to wait for. Pictures deleted in Dedup are not part of it, nor of what the box works on or passes on (a test covers this; it worked so before). A change of the box's crop (its ROI or view) makes its embeddings new, as before; the next opening of the page calculates them. Tests: `test_embed_ahead.py`, `test_deleted_frames.py`, `EmbedAhead.test.tsx`.
 - **Ingest: one progress bar (v1.187.1).** While the progress overlay is open, the small bar under Upload / Import is gone. It shows only after the overlay was hidden, with its **Show progress** button, so there is a way back.

@@ -3,7 +3,7 @@ name: current-project
 description: Authoritative snapshot of the current purpose, architecture, capabilities, limitations, and open work; per-version history is in changelog.md
 status: current
 document_type: project-status
-last_updated: 2026-12-19
+last_updated: 2026-12-22
 ---
 
 # Current project
@@ -116,6 +116,8 @@ This section summarises what exists. Each behaviour was added in a numbered vers
 
 ### DS export and Models
 
+- **Pictures in DS (v1.185.0, v1.186.0):** the collection, every dataset and every class has a picture slot on the Models page (`ThumbSlot.tsx`: click opens a dialog with *Open from disk*, drop and Ctrl+V paste, preview, Accept; *Use the placeholder*). Collection and datasets are stored on the model (`ds_thumbs.py`, collection PNG 109x72, dataset JPEG 200x200), class pictures by lower-case class name and kept for classes no dataset has now. The build writes them as `AvatarImage`. Not covered: single-collection builds (`build_collection`) have no class pictures.
+
 - **DS import zip** (v1.150.0, `ds_export.py`): from a frozen step-2 version, `datasetCollection.json` plus the folder of original pictures, with upright boxes and OK / NG classes (chosen names and colours). The Export page has a form for it (v1.150.2, v1.151.0), which remembers the last values per camera.
 - **Datasets a model can be built from** (v1.152.0): the step-2 freezes that hold rectangles, with their picture sizes; a freeze with mixed sizes is marked.
 - **Collection builder** (v1.153.0): several cameras' pinned freezes in one zip. Class names equal ignoring case are one class; the same picture name in two cameras is kept in both folders.
@@ -126,6 +128,14 @@ This section summarises what exists. Each behaviour was added in a numbered vers
 
 - Structured logs (`applog.py`) go to `data/logs/` (not in Git); the **Log** page filters and sorts them and has a *Debug mode* and a *Where the time went* panel (v1.101.0 to v1.130.0).
 - Start-up steps (reading the camera list, loading PyTorch, detecting the device) run in the background and are announced in the terminal; the UI shows a thin banner until the app is ready (v1.129.0, v1.131.0).
+
+### Embeddings ahead (v1.188.0)
+
+- `api/embed_ahead_api.py`: after an ingest that added pictures, and when the Dedup page opens, the embeddings of every Dedup box of the camera are computed in the background (per box method, pictures the box sees, deleted never) into the shared score cache, in chunks of 64; it gives way to any other queued job. `EmbedAhead.tsx` at the top of the Dedup right panel shows a bar and *Show progress* (shared `JobOverlay`). No on/off setting yet.
+
+### Classifier picture source (v1.188.1)
+
+- A Classifier fed through a Dedup box that stands behind a Picture edits box works on that box's cut-out (default) or on the whole picture (choice in the ROI editor, "Picture" section). `roi_input.get_input` = the stored line, else the inherited box; `stored_input` is the line only (what the chain draws).
 
 ### Ingest
 
@@ -477,6 +487,13 @@ A collection written by the app from real cameras has **not** been imported into
 Most behaviour from v1.51.0 on, and all of v1.152.0 to v1.157.0, was tested with a mocked API and unit tests and not clicked through in a real browser (see *Implemented capabilities*).
 
 ## Open work
+
+### Newest (2026-12-22)
+
+1. **Not clicked through in a browser:** the picture slots (drag from another app, clipboard), wide-window columns and page sizes, the Overview grid, embeddings ahead, 1:1 zoom memory and the Classifier "Picture" choice were tested by unit tests only.
+2. **Offered, not built:** a "Not listed: camera X (no step-2 freeze with rectangles)" line on the Models page; naming the cameras hidden by "mixed sizes".
+3. **Agreed, not started:** the remaining hand-written tables onto `DataTable` (Status, Versions, ProjectVersions, Models, ExportWork, Log, TimingPanel, Augmentation, SplitPanel, ClassifyInsights); thumbnail grids onto `Card`/`CardGrid`; other pages' `<progress>` bars onto `JobOverlay`; a stop button for imports (needs a backend cancel).
+4. **Known gaps:** embeddings ahead has no on/off setting; collection-picture-only changes do not flag a build as changed; a Classifier fed from different Picture edits boxes uses the whole picture.
 
 ### Newest (2026-12-19)
 
