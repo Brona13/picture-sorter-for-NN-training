@@ -127,6 +127,7 @@ export default function CardGrid<T>({
     ? {
         choice,
         resolved,
+        serverCols: settings.cols,
         onChoose: (c: ColumnChoice) => {
           onGridChange?.();
           setMemory(rememberColumns(widthOf, c));

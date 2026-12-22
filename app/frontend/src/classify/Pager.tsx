@@ -34,7 +34,7 @@ interface PagerProps {
   where: string;
   search?: PagerSearch;
   /** On a wide window: the columns are Auto or a number remembered for that window size (`gridColumns.ts`), not part of `settings`. */
-  columns?: { choice: ColumnChoice; resolved: number; onChoose: (choice: ColumnChoice) => void };
+  columns?: { choice: ColumnChoice; resolved: number; onChoose: (choice: ColumnChoice) => void; serverCols: number };
 }
 
 export default function Pager({ grid, settings, onPage, onSettings, where, search, columns }: PagerProps) {
@@ -45,6 +45,8 @@ export default function Pager({ grid, settings, onPage, onSettings, where, searc
     if (search?.open && opened.current) input.current?.focus();
     opened.current = false;
   }, [search?.open]);
+  // The sizes and the columns the server knows (whole rows of 3 to 8 columns); the columns shown on a wide window are not among them.
+  const sizeCols = columns?.serverCols ?? settings.cols;
   const start = (grid.page - 1) * grid.per_page;
   const end = Math.min(start + grid.per_page, grid.total);
   const atStart = grid.page <= 1;
@@ -110,10 +112,10 @@ export default function Pager({ grid, settings, onPage, onSettings, where, searc
         <select
           aria-label={`Per page ${where}`}
           value={settings.per_page}
-          onChange={(e) => onSettings(Number(e.target.value), settings.cols)}
+          onChange={(e) => onSettings(Number(e.target.value), sizeCols)}
         >
           {/* whole rows only; a size remembered from before stays in the list while it is the current one */}
-          {[...new Set([...perPageOptions(settings.cols), settings.per_page])].sort((a, b) => a - b).map((n) => (
+          {[...new Set([...perPageOptions(sizeCols), settings.per_page])].sort((a, b) => a - b).map((n) => (
             <option key={n}>{n}</option>
           ))}
         </select>

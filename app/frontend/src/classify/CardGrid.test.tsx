@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -168,6 +168,14 @@ describe("columns on a wide window", () => {
     expect(within(select).getByRole("option", { name: /^Auto \(\d+\)$/ })).toBeInTheDocument();
     await user.selectOptions(select, "10");
     expect(columnsOf()).toBe("repeat(10, minmax(0, 1fr))");
+    // Per page still asks the server for sizes it knows: whole rows of the grid's own 4 columns, not of the 10 shown.
+    cleanup();
+    const settingsSeen = vi.fn();
+    render(<CardGrid items={names} keyOf={(f) => f} settings={settings} onSettings={(a, b) => settingsSeen(a, b)} page={1} onPage={() => {}} where="t2" renderCard={(f) => <li key={f}>{f}</li>} />);
+    await user.selectOptions(screen.getAllByLabelText("Per page t2 top")[0], "16");
+    expect(settingsSeen).toHaveBeenCalledWith(16, 4);
+    cleanup();
+    render(<Held />);
     widen(2560); // a very wide window has its own memory
     expect(screen.getAllByLabelText("Columns test top")[0]).toHaveValue("auto");
     widen(1920);
